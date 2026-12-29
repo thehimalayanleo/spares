@@ -895,8 +895,8 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
             </div>
           )}
 
-          {/* Bottom-right live 3D CAD engineering spec HUD */}
-          <div className="hidden xl:flex absolute bottom-4 right-4 bg-[#faf8f3]/92 backdrop-blur-sm border border-[#dcd6c9] rounded-xl px-3 py-1.5 text-[10px] font-mono text-[#575249] items-center gap-2.5 shadow-2xs pointer-events-none">
+          {/* Top-right live 3D CAD engineering spec HUD */}
+          <div className="hidden lg:flex absolute top-4 right-4 bg-[#faf8f3]/92 backdrop-blur-sm border border-[#dcd6c9] rounded-xl px-3 py-1.5 text-[10px] font-mono text-[#575249] items-center gap-2.5 shadow-2xs pointer-events-none">
             <span>
               CRADLE <strong>{printReport.partWidthMm}×{printReport.partHeightMm}mm</strong>
             </span>
