@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import {
   Camera,
   Check,
-  ChevronDown,
   Download,
   ExternalLink,
+  Loader2,
   SlidersHorizontal,
   X,
 } from "lucide-react";
@@ -199,6 +199,11 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
   const [inventoryIds, setInventoryIds] = useState<string[]>(ALL_CATALOG_IDS);
   const [customItems, setCustomItems] = useState<HouseholdItem[]>([]);
   const [aiBuilds, setAiBuilds] = useState<UpcycleBuildOption[]>([]);
+  const [oldInput, setOldInput] = useState("Old Kindle");
+  const [ideaInput, setIdeaInput] = useState("Desk E-Ink Dashboard");
+  const [buildingCustom, setBuildingCustom] = useState(false);
+
+  const synthesizeAny = useAction(api.actions.synthesizeAnyBuild);
 
   const allBuilds = useMemo(
     () => [...aiBuilds, ...generateBuildOptions(inventoryIds, customItems)],
@@ -297,9 +302,94 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
       ...next.defaultParams,
       filamentColor: params.filamentColor || "#FF5A1F",
     });
-    // Subtle spring drop animation (Opus spec!)
+    const item = getItemById(next.oldItemId, customItems);
+    if (item) setOldInput(item.shortName);
+    setIdeaInput(next.title);
+    // Subtle spring drop animation
     setExplode(0.55);
     setTimeout(() => setExplode(0), 280);
+  };
+
+  const handleBuildAnyIdea = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const oldText = oldInput.trim();
+    const ideaText = ideaInput.trim();
+    if (!oldText || !ideaText || buildingCustom) return;
+
+    // If it matches an existing build title exactly, jump right to it
+    const exactMatch = allBuilds.find(
+      (b) => b.title.toLowerCase() === ideaText.toLowerCase()
+    );
+    if (exactMatch && getItemById(exactMatch.oldItemId, customItems)?.shortName.toLowerCase() === oldText.toLowerCase()) {
+      applyBuild(exactMatch.id);
+      return;
+    }
+
+    setBuildingCustom(true);
+    try {
+      const res = await synthesizeAny({ oldThing: oldText, targetIdea: ideaText });
+      const newItem: HouseholdItem = {
+        id: `any-item-${Date.now()}`,
+        name: res.oldItemName,
+        shortName: res.oldItemName.slice(0, 22),
+        role: "old_item",
+        shape: res.shape,
+        category: "Custom",
+        widthMm: res.widthMm,
+        heightMm: res.heightMm,
+        depthMm: res.depthMm,
+        weightG: res.weightG,
+        co2SavedKg: Math.round((res.weightG / 140) * 10) / 10,
+        ewasteGrams: res.weightG,
+        portLocation: res.shape === "mason_jar" ? "none" : "bottom",
+        colorHex: "#2b3038",
+        extractionMode: "custom",
+      };
+
+      const newBuild: UpcycleBuildOption = {
+        id: `any-build-${Date.now()}`,
+        title: res.title,
+        tagline: res.tagline,
+        oldItemId: newItem.id,
+        mountItemId: res.mountItemId,
+        connectorStyle: res.connectorStyle,
+        replacesProduct: res.replacesProduct,
+        moneySavedUsd: res.moneySavedUsd,
+        extraPurchaseUsd: 0,
+        extraPurchaseNote: "$0 new purchases",
+        co2SavedKg: newItem.co2SavedKg,
+        ewasteGrams: newItem.ewasteGrams,
+        defaultParams: {
+          clearanceMm: 0.35,
+          wallMm: 3.2,
+          surfaceThicknessMm:
+            res.mountItemId === "skadis-pegboard"
+              ? 5
+              : res.mountItemId === "monitor-bezel"
+              ? 18
+              : res.mountItemId === "bike-handlebar"
+              ? 31.8
+              : 28,
+          tiltDeg: res.connectorStyle === "desk_stand_clamp" ? 12 : 0,
+          cableSlot: res.shape !== "mason_jar",
+          filamentColor: params.filamentColor || "#FF5A1F",
+        },
+        revivalSteps: res.revivalSteps,
+        hasEinkDashboard: res.liveAppMode === "eink",
+        hasHomeHub: res.liveAppMode === "hub",
+        hasWebcamGuide: res.liveAppMode === "webcam",
+      };
+
+      setCustomItems((prev) => [newItem, ...prev]);
+      setInventoryIds((prev) => Array.from(new Set([newItem.id, res.mountItemId, ...prev])));
+      setAiBuilds((prev) => [newBuild, ...prev]);
+      setSelectedBuildId(newBuild.id);
+      setParams(newBuild.defaultParams);
+      setExplode(0.6);
+      setTimeout(() => setExplode(0), 320);
+    } finally {
+      setBuildingCustom(false);
+    }
   };
 
   const handleSelectAiIdea = (idea: AiPhotoIdea) => {
@@ -373,11 +463,6 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
     setExplode(0.55);
     setTimeout(() => setExplode(0), 280);
   };
-  const handleSelectOldItem = (itemId: string) => {
-    const firstJob = allBuilds.find((b) => b.oldItemId === itemId);
-    if (firstJob) applyBuild(firstJob.id);
-  };
-
   const handleDownloadStl = () => {
     sceneRef.current?.exportStl(`spares-${activeBuild?.id ?? "connector"}.stl`);
     setDownloaded(true);
@@ -478,67 +563,49 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
         />
       </div>
 
-      {/* 1. COMPACT TOP ROW — Wordmark left, Sign in with ChatGPT / Share right (never overlaps sentence bar!) */}
+      {/* 1. COMPACT TOP ROW — Wordmark left, Share right (zero fake login links!) */}
       <div className="absolute top-3.5 left-5 right-5 z-20 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <span className="w-2.5 h-2.5 rounded-full bg-[#FF5A1F]" />
           <span className="text-[15px] font-semibold tracking-tight text-[#111111]">Spares</span>
         </div>
 
-        <div className="flex items-center gap-4 text-[12px] font-medium text-[#6B6B6B]">
-          <button
-            onClick={() => {
-              const clientId = import.meta.env.VITE_OPENAI_OAUTH_CLIENT_ID as string | undefined;
-              if (clientId) {
-                const redirect = encodeURIComponent(window.location.origin + window.location.pathname);
-                const state = Math.random().toString(36).slice(2);
-                window.location.href = `https://auth.openai.com/api/accounts/authorize?response_type=code&client_id=${encodeURIComponent(
-                  clientId
-                )}&redirect_uri=${redirect}&scope=openid%20profile%20email&state=${state}`;
-              } else {
-                setShowScanModal(true);
-              }
-            }}
-            className="hover:text-[#111111] transition cursor-pointer"
-            title="Sign in with ChatGPT / OpenAI OIDC (or use zero-key photo AI)"
-          >
-            Sign in with ChatGPT
-          </button>
-          <button
-            onClick={handleShare}
-            className="hover:text-[#111111] transition cursor-pointer"
-          >
-            {copiedShare ? "Link copied ✓" : "Share"}
-          </button>
-        </div>
+        <button
+          onClick={handleShare}
+          className="text-[12px] font-medium text-[#6B6B6B] hover:text-[#111111] transition cursor-pointer"
+        >
+          {copiedShare ? "Link copied ✓" : "Share"}
+        </button>
       </div>
 
-      {/* 2. GOOGLE-FLIGHTS SENTENCE BAR + NATURAL POP-UP IDEA PILLS */}
-      <div className="absolute top-12 left-1/2 -translate-x-1/2 z-20 w-[calc(100%-24px)] max-w-[740px] flex flex-col items-center gap-2">
-        <div className="w-full bg-[#FAFAF7] border border-[#E4E2DD] rounded-3xl sm:rounded-full px-4 py-2 shadow-[0_4px_24px_rgba(0,0,0,0.04)] flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 text-[16px] sm:text-[20px] font-medium tracking-[-0.02em] text-[#111111]">
+      {/* 2. UNIVERSAL GOOGLE-FLIGHTS SENTENCE BAR — TYPE ANY ITEM + ANY IDEA! */}
+      <div className="absolute top-12 left-1/2 -translate-x-1/2 z-20 w-[calc(100%-24px)] max-w-[780px] flex flex-col items-center gap-2">
+        <form
+          onSubmit={handleBuildAnyIdea}
+          className="w-full bg-[#FAFAF7] border border-[#E4E2DD] rounded-3xl sm:rounded-full px-4 py-2 shadow-[0_4px_24px_rgba(0,0,0,0.04)] flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 text-[15px] sm:text-[18px] font-medium tracking-[-0.02em] text-[#111111]"
+        >
           <span className="text-[#6B6B6B]">Turn my</span>
 
-          {/* Field 1: Old Thing selector + Camera icon */}
-          <div className="inline-flex items-center bg-[#F1F0EC] rounded-full pl-3 pr-1 py-0.5 border border-transparent focus-within:border-[#FF5A1F] transition">
-            <div className="relative inline-flex items-center">
-              <select
-                aria-label="Choose your old item"
-                value={oldItem.id}
-                onChange={(e) => handleSelectOldItem(e.target.value)}
-                className="appearance-none bg-transparent pr-5 font-semibold text-[#111111] focus:outline-none cursor-pointer"
-              >
-                {selectableOldItems.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.shortName}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="w-3.5 h-3.5 text-[#6B6B6B] pointer-events-none -ml-4" />
-            </div>
+          {/* Field 1: Free-text Old Thing input + autocomplete + Camera icon */}
+          <div className="inline-flex items-center bg-[#F1F0EC] rounded-full pl-3 pr-1 py-1 border border-transparent focus-within:border-[#FF5A1F] transition">
+            <input
+              list="spares-old-items"
+              aria-label="Any old item you own"
+              value={oldInput}
+              onChange={(e) => setOldInput(e.target.value)}
+              placeholder="old Kindle, Pringles can..."
+              className="bg-transparent font-semibold text-[#111111] placeholder:text-[#9a9892] focus:outline-none w-[132px] sm:w-[155px]"
+            />
+            <datalist id="spares-old-items">
+              {selectableOldItems.map((item) => (
+                <option key={item.id} value={item.shortName} />
+              ))}
+            </datalist>
             <button
+              type="button"
               onClick={() => setShowScanModal(true)}
               title="Add a photo & get AI build ideas"
-              className="ml-1 p-1.5 rounded-full hover:bg-white text-[#FF5A1F] hover:text-[#111111] transition cursor-pointer"
+              className="ml-0.5 p-1 rounded-full hover:bg-white text-[#FF5A1F] hover:text-[#111111] transition cursor-pointer"
             >
               <Camera className="w-4 h-4" />
             </button>
@@ -546,23 +613,32 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
 
           <span className="text-[#6B6B6B]">into</span>
 
-          {/* Field 2: Active Idea */}
-          <div className="relative inline-flex items-center bg-[#F1F0EC] rounded-full px-3 py-0.5 border border-transparent focus-within:border-[#FF5A1F] transition">
-            <select
-              aria-label="Choose what to turn it into"
-              value={activeBuild?.id ?? ""}
-              onChange={(e) => applyBuild(e.target.value)}
-              className="appearance-none bg-transparent pr-5 font-semibold text-[#111111] focus:outline-none cursor-pointer max-w-[230px] sm:max-w-[280px] truncate"
-            >
-              {jobsForCurrentItem.map((job) => (
-                <option key={job.id} value={job.id}>
-                  {job.title}
-                </option>
+          {/* Field 2: Free-text ANY Idea input */}
+          <div className="inline-flex items-center bg-[#F1F0EC] rounded-full px-3 py-1 border border-transparent focus-within:border-[#FF5A1F] transition">
+            <input
+              list="spares-idea-suggestions"
+              aria-label="Any idea you want to build"
+              value={ideaInput}
+              onChange={(e) => setIdeaInput(e.target.value)}
+              placeholder="bike tool tube, kitchen timer..."
+              className="bg-transparent font-semibold text-[#111111] placeholder:text-[#9a9892] focus:outline-none w-[170px] sm:w-[220px]"
+            />
+            <datalist id="spares-idea-suggestions">
+              {allBuilds.map((b) => (
+                <option key={b.id} value={b.title} />
               ))}
-            </select>
-            <ChevronDown className="w-3.5 h-3.5 text-[#6B6B6B] pointer-events-none -ml-4" />
+            </datalist>
           </div>
-        </div>
+
+          <button
+            type="submit"
+            disabled={buildingCustom}
+            className="px-4 py-1.5 rounded-full bg-[#111111] hover:bg-[#2a2a2a] text-[#FAFAF7] text-[13px] font-semibold inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+          >
+            {buildingCustom && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            Build
+          </button>
+        </form>
 
         {/* NATURAL POP-UP IDEA PILLS — Ideas surface immediately right below the bar! */}
         <div className="flex flex-wrap items-center justify-center gap-1.5 px-2">
