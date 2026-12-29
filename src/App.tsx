@@ -340,6 +340,9 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
   const [explode, setExplode] = useState(0);
   const [showOnlyPart, setShowOnlyPart] = useState(false);
   const [showScanModal, setShowScanModal] = useState(false);
+  const [leftTab, setLeftTab] = useState<"builds" | "house">("builds");
+  const [showQr, setShowQr] = useState(false);
+  const [camPreset, setCamPreset] = useState<"hero" | "side" | "top">("hero");
   const [goalFilter, setGoalFilter] = useState<"all" | "desk" | "wall" | "bike">("all");
 
   const filteredBuildOptions = useMemo(() => {
@@ -485,20 +488,6 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
     setRevivalRoute(mode);
   };
 
-  const interceptShoppingClick = (label: string, buildId: string, neededIds: string[]) => {
-    setInventoryIds((prev) => Array.from(new Set([...prev, ...neededIds])));
-    setGoalFilter("all");
-    setSelectedBuildId(buildId);
-    const match = generateBuildOptions(
-      Array.from(new Set([...inventoryIds, ...neededIds])),
-      customItems
-    ).find((b) => b.id === buildId);
-    if (match) setParams(match.defaultParams);
-    setExplode(0.8);
-    setTimeout(() => setExplode(0), 650);
-    showToast(`STOP! Don't buy ${label} — your drawer builds it for $0 (+ PLA)!`);
-  };
-
   if (revivalRoute === "eink") {
     return (
       <EinkDashboardPage
@@ -540,7 +529,7 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
   const mountCatalog = HOUSEHOLD_CATALOG.filter((i) => i.role === "mount_surface");
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-[#f5f2eb] text-[#1a1d21] overflow-hidden">
+    <div className="h-screen w-screen relative bg-[#f2eee5] text-[#1a1d21] overflow-hidden">
       {hasConvex && (
         <ConvexSyncBridge
           slug={slug}
@@ -559,21 +548,35 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
         />
       )}
 
-      {/* TOP BAR — Clean Teenage Engineering / IKEA Studio Header */}
-      <header className="h-14 px-4 border-b border-[#e3ded4] bg-[#faf8f3]/95 backdrop-blur-sm flex items-center justify-between gap-4 shrink-0 z-20">
-        <div className="flex items-center gap-3 shrink-0">
+      {/* FULL-BLEED 100vw x 100vh DAYLIGHT 3D STUDIO */}
+      <div className="absolute inset-0">
+        <SparesScene3D
+          ref={sceneRef}
+          oldItem={oldItem}
+          mountItem={mountItem}
+          connectorStyle={activeBuild?.connectorStyle ?? "desk_stand_clamp"}
+          params={params}
+          printable={printReport.printable}
+          explode={explode}
+          showOnlyPart={showOnlyPart}
+        />
+      </div>
+
+      {/* FLOATING GOOGLE-FLIGHTS-STYLE TOP BAR */}
+      <header className="absolute top-3.5 left-4 right-4 h-12 px-3 rounded-2xl border border-[#dfd9cc]/90 bg-[#faf8f3]/88 backdrop-blur-md shadow-sm flex items-center justify-between gap-3 z-20">
+        <div className="flex items-center gap-2.5 shrink-0">
           <div className="flex items-center gap-2">
             <div className="w-7 h-7 rounded-lg bg-[#d96b43] text-[#faf8f3] flex items-center justify-center font-black text-sm tracking-tight shadow-xs">
               S
             </div>
-            <span className="font-bold text-base tracking-tight">Spares</span>
+            <span className="font-bold text-sm tracking-tight">Spares</span>
           </div>
-          <div className="hidden lg:flex items-center gap-2 pl-3 border-l border-[#e3ded4] text-xs">
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#e6f3ec] text-[#226146] font-semibold">
-              <Leaf className="w-3.5 h-3.5" /> {totalCo2Kg} kg CO₂e saved
+          <div className="hidden xl:flex items-center gap-1.5 pl-2.5 border-l border-[#e3ded4] text-[11px]">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#e6f3ec] text-[#1e5c41] font-semibold">
+              <Leaf className="w-3 h-3" /> {totalCo2Kg} kg CO₂e
             </span>
-            <span className="px-2.5 py-1 rounded-full bg-[#efeae0] text-[#4b473e] font-semibold">
-              ${totalSavingsUsd} value unlocked
+            <span className="px-2 py-0.5 rounded-full bg-[#efeae0] text-[#4b473e] font-semibold">
+              ${totalSavingsUsd} saved
             </span>
           </div>
         </div>
@@ -584,7 +587,6 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
             setUrlInput={setUrlInput}
             onAddCustomItem={(item, note) => {
               const lower = item.name.toLowerCase();
-              // "Don't Buy This" shopping interrupter: intercept common $50-$250 gadgets if already solvable from drawer!
               const interceptMatch =
                 (lower.includes("trmnl") || lower.includes("e-ink") || lower.includes("eink")) &&
                 inventoryIds.includes("kindle-paperwhite")
@@ -631,7 +633,7 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
         ) : (
           <form
             onSubmit={handleLocalAddItem}
-            className="flex items-center gap-1.5 flex-1 max-w-lg bg-white border border-[#ded8cc] rounded-full pl-3.5 pr-1.5 py-1 shadow-xs focus-within:border-[#d96b43]"
+            className="flex items-center gap-1.5 flex-1 max-w-md bg-white/90 border border-[#ded8cc] rounded-full pl-3.5 pr-1.5 py-1 focus-within:border-[#d96b43]"
           >
             <Link2 className="w-3.5 h-3.5 text-[#7a7468] shrink-0" />
             <input
@@ -649,18 +651,18 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
           </form>
         )}
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           {hasConvex && (
             <div
-              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#efeae0] text-[#4b473e] text-[11px] font-semibold"
+              className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#efeae0]/90 text-[#4b473e] text-[11px] font-semibold"
               title="Live Convex realtime presence"
             >
-              <span className="w-2 h-2 rounded-full bg-[#2f7d5c] animate-pulse" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[#2f7d5c] animate-pulse" />
               <Users className="w-3 h-3" />
               <span>{Math.max(1, visitors.length)} live</span>
               {visitors.length > 0 && (
-                <span className="hidden xl:inline text-[10px] text-[#7a7468]">
-                  · {visitors.slice(0, 3).map((v) => v.name).join(", ")}
+                <span className="hidden 2xl:inline text-[10px] text-[#7a7468]">
+                  · {visitors.slice(0, 2).map((v) => v.name).join(", ")}
                 </span>
               )}
             </div>
@@ -672,7 +674,7 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
           )}
           <button
             onClick={handleShare}
-            className="px-3 py-1.5 rounded-full border border-[#d6cfc2] bg-white hover:bg-[#f2ede3] text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer"
+            className="px-3 py-1.5 rounded-full border border-[#d6cfc2] bg-white hover:bg-[#f2ede3] text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
           >
             {copiedShare ? (
               <>
@@ -680,54 +682,77 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
               </>
             ) : (
               <>
-                <Share2 className="w-3.5 h-3.5" /> Share Drawer
+                <Share2 className="w-3.5 h-3.5" /> Share
               </>
             )}
           </button>
         </div>
       </header>
 
-      {/* MAIN 3-ZONE STUDIO */}
-      <div className="flex-1 flex min-h-0 relative">
-        {/* LEFT PANEL: 1. HOUSE INVENTORY -> 2. BUILD OPTIONS */}
-        <aside className="w-80 border-r border-[#e3ded4] bg-[#faf8f3] flex flex-col min-h-0 z-10">
-          {/* House Inventory Chips */}
-          <div className="p-3.5 border-b border-[#e3ded4] space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-[11px] font-bold uppercase tracking-wider text-[#6e685d]">
-                1. Your House ({inventoryIds.length})
-              </h2>
-              <button
-                onClick={() => setShowScanModal(true)}
-                className="px-2.5 py-1 rounded-full bg-[#efeae0] hover:bg-[#e3dccf] text-[#1a1d21] text-[10px] font-bold inline-flex items-center gap-1 transition cursor-pointer"
-              >
-                <ScanLine className="w-3 h-3 text-[#d96b43]" /> Scan Drawer
-              </button>
+      {/* FLOATING LEFT FROSTED CARD — CLEAN SEGMENTED BUILDS | MY HOUSE */}
+      <aside className="absolute top-[74px] bottom-4 left-4 w-[288px] rounded-2xl border border-[#dfd9cc]/90 bg-[#faf8f3]/86 backdrop-blur-md shadow-sm flex flex-col overflow-hidden z-10">
+        <div className="p-2.5 border-b border-[#e5dfd4] flex items-center justify-between gap-1.5">
+          <div className="flex bg-[#ede8dd] p-0.5 rounded-xl flex-1">
+            <button
+              onClick={() => setLeftTab("builds")}
+              className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                leftTab === "builds"
+                  ? "bg-white text-[#1a1d21] shadow-2xs"
+                  : "text-[#6e685d] hover:text-[#1a1d21]"
+              }`}
+            >
+              Builds ({filteredBuildOptions.length})
+            </button>
+            <button
+              onClick={() => setLeftTab("house")}
+              className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                leftTab === "house"
+                  ? "bg-white text-[#1a1d21] shadow-2xs"
+                  : "text-[#6e685d] hover:text-[#1a1d21]"
+              }`}
+            >
+              My House ({inventoryIds.length})
+            </button>
+          </div>
+          <button
+            onClick={() => setShowScanModal(true)}
+            title="Quick Scan Drawer (Sample, Photo + Tag, Voice)"
+            className="p-2 rounded-xl bg-white border border-[#ded8cc] hover:border-[#d96b43] text-[#1a1d21] transition cursor-pointer shrink-0"
+          >
+            <ScanLine className="w-3.5 h-3.5 text-[#d96b43]" />
+          </button>
+        </div>
+
+        {leftTab === "house" ? (
+          <div className="flex-1 overflow-y-auto p-3.5 space-y-4">
+            <div className="space-y-2">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-[#8c8577]">
+                Spare Items Around The House
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {[...customItems, ...oldCatalog].map((item) => {
+                  const active = inventoryIds.includes(item.id);
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => toggleInventoryItem(item.id)}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition cursor-pointer border ${
+                        active
+                          ? "bg-[#1a1d21] text-[#faf8f3] border-[#1a1d21]"
+                          : "bg-white text-[#575249] border-[#dcd6c9] hover:border-[#b9b1a2]"
+                      }`}
+                    >
+                      {active ? "✓ " : "+ "}
+                      {item.shortName}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            <div className="flex flex-wrap gap-1.5">
-              {[...customItems, ...oldCatalog].map((item) => {
-                const active = inventoryIds.includes(item.id);
-                return (
-                  <button
-                    key={item.id}
-                    onClick={() => toggleInventoryItem(item.id)}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition cursor-pointer border ${
-                      active
-                        ? "bg-[#1a1d21] text-[#faf8f3] border-[#1a1d21]"
-                        : "bg-white text-[#575249] border-[#dcd6c9] hover:border-[#b9b1a2]"
-                    }`}
-                  >
-                    {active ? "✓ " : "+ "}
-                    {item.shortName}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="pt-1">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-[#8c8577] mb-1.5">
-                Surfaces &amp; Mounts You Have
+            <div className="space-y-2 pt-2 border-t border-[#e5dfd4]">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-[#8c8577]">
+                Surfaces &amp; Mounts
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {mountCatalog.map((item) => {
@@ -749,47 +774,49 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
                 })}
               </div>
             </div>
-          </div>
 
-          {/* Ranked Minimal-Purchase Build Options */}
-          <div className="flex-1 overflow-y-auto p-3.5 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-[11px] font-bold uppercase tracking-wider text-[#6e685d]">
-                2. Don&apos;t Buy → Make ({filteredBuildOptions.length})
-              </h2>
+            <button
+              onClick={() => setLeftTab("builds")}
+              className="w-full py-2 rounded-xl bg-[#1a1d21] text-white text-xs font-semibold cursor-pointer"
+            >
+              See {buildOptions.length} $0 Builds →
+            </button>
+          </div>
+        ) : (
+          <div className="flex-1 overflow-y-auto p-3 space-y-2">
+            <div className="flex items-center justify-between gap-1">
+              <div className="flex gap-1">
+                {[
+                  { id: "all", label: "All" },
+                  { id: "desk", label: "Desk" },
+                  { id: "wall", label: "Wall" },
+                  { id: "bike", label: "Bike" },
+                ].map((g) => (
+                  <button
+                    key={g.id}
+                    onClick={() => setGoalFilter(g.id as "all" | "desk" | "wall" | "bike")}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-semibold transition cursor-pointer ${
+                      goalFilter === g.id
+                        ? "bg-[#1a1d21] text-[#faf8f3]"
+                        : "bg-[#efeae0] text-[#6e685d] hover:bg-[#e5dfd2]"
+                    }`}
+                  >
+                    {g.label}
+                  </button>
+                ))}
+              </div>
               <button
                 onClick={triggerSurpriseRemix}
-                className="px-2 py-0.5 rounded-full bg-[#d96b43]/12 hover:bg-[#d96b43]/20 text-[#b84d27] text-[10px] font-bold inline-flex items-center gap-1 transition cursor-pointer"
+                className="px-2 py-0.5 rounded-full bg-[#d96b43]/14 hover:bg-[#d96b43]/22 text-[#b84d27] text-[10px] font-bold inline-flex items-center gap-1 transition cursor-pointer"
                 title="Remix a surprise combo from your house drawer"
               >
-                <Dices className="w-3 h-3" /> Surprise Me
+                <Dices className="w-3 h-3" /> Surprise
               </button>
-            </div>
-
-            <div className="flex gap-1 flex-wrap pb-0.5">
-              {[
-                { id: "all", label: "All ($0)" },
-                { id: "desk", label: "Desk" },
-                { id: "wall", label: "Kitchen & Wall" },
-                { id: "bike", label: "Bike" },
-              ].map((g) => (
-                <button
-                  key={g.id}
-                  onClick={() => setGoalFilter(g.id as "all" | "desk" | "wall" | "bike")}
-                  className={`px-2 py-0.5 rounded-md text-[10px] font-semibold transition cursor-pointer ${
-                    goalFilter === g.id
-                      ? "bg-[#1a1d21] text-[#faf8f3]"
-                      : "bg-[#efeae0] text-[#6e685d] hover:bg-[#e5dfd2]"
-                  }`}
-                >
-                  {g.label}
-                </button>
-              ))}
             </div>
 
             {filteredBuildOptions.length === 0 ? (
               <div className="p-4 rounded-xl border border-dashed border-[#d4cdc0] text-xs text-[#6e685d] text-center">
-                No builds in this vibe yet — tap <strong>Scan Drawer</strong> or check another surface above.
+                No builds in this category yet — tap <strong>My House</strong> or <strong>Scan Drawer</strong>.
               </div>
             ) : (
               filteredBuildOptions.map((opt) => {
@@ -800,23 +827,23 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
                     onClick={() => selectBuild(opt.id)}
                     className={`w-full text-left p-3 rounded-xl border transition cursor-pointer ${
                       selected
-                        ? "bg-white border-[#d96b43] ring-1 ring-[#d96b43]/30 shadow-xs"
-                        : "bg-white/70 border-[#e3ded4] hover:bg-white hover:border-[#cfc7b8]"
+                        ? "bg-white border-[#d96b43] ring-1 ring-[#d96b43]/25 shadow-xs"
+                        : "bg-white/65 border-[#e6e0d5] hover:bg-white hover:border-[#cfc7b8]"
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="font-semibold text-xs leading-snug text-[#1a1d21]">
                         {opt.title}
                       </div>
-                      <span className="shrink-0 px-1.5 py-0.5 rounded-md bg-[#e6f3ec] text-[#226146] text-[10px] font-bold">
-                        <span className="line-through opacity-60 mr-1">${opt.moneySavedUsd}</span>$0
+                      <span className="shrink-0 px-1.5 py-0.5 rounded-md bg-[#e6f3ec] text-[#1e5c41] text-[10px] font-bold">
+                        <span className="line-through opacity-55 mr-1">${opt.moneySavedUsd}</span>$0
                       </span>
                     </div>
                     <p className="mt-1 text-[11px] text-[#6e685d] line-clamp-2 leading-relaxed">
                       {opt.tagline}
                     </p>
-                    <div className="mt-2 flex items-center justify-between text-[10px] font-medium text-[#7a7468]">
-                      <span>Replaces {opt.replacesProduct.split(" (")[0]}</span>
+                    <div className="mt-2 flex items-center justify-between text-[10px] font-medium text-[#847e72]">
+                      <span>{opt.replacesProduct.split(" (")[0]}</span>
                       <span className="text-[#2f7d5c] font-semibold">
                         −{opt.co2SavedKg} kg CO₂e
                       </span>
@@ -826,392 +853,356 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
               })
             )}
           </div>
-        </aside>
+        )}
+      </aside>
 
-        {/* CENTER: BRIGHT 3D DAYLIGHT CAD STUDIO */}
-        <main className="flex-1 relative min-w-0">
-          <SparesScene3D
-            ref={sceneRef}
-            oldItem={oldItem}
-            mountItem={mountItem}
-            connectorStyle={activeBuild?.connectorStyle ?? "desk_stand_clamp"}
-            params={params}
-            printable={printReport.printable}
-            explode={explode}
-            showOnlyPart={showOnlyPart}
-          />
-
-          {/* Top-left floating build badge + quick "About to buy?" interrupter */}
-          {activeBuild && (
-            <div className="absolute top-4 left-4 space-y-2 z-20 max-w-md">
-              <div className="bg-[#faf8f3]/94 backdrop-blur-sm border border-[#dfd9cc] rounded-xl px-3.5 py-2.5 shadow-xs pointer-events-none">
-                <div className="text-[10px] font-mono uppercase tracking-wider text-[#8c8577]">
-                  {oldItem.shortName} ({oldItem.widthMm}×{oldItem.heightMm}×{oldItem.depthMm}mm) +{" "}
-                  {mountItem.shortName}
-                </div>
-                <div className="text-sm font-bold text-[#1a1d21] mt-0.5">{activeBuild.title}</div>
-                <div className="text-[11px] text-[#575249] mt-0.5">
-                  Replaces <span className="line-through opacity-75">{activeBuild.replacesProduct}</span>{" "}
-                  ·{" "}
-                  <span className="font-semibold text-[#2f7d5c]">
-                    ${activeBuild.extraPurchaseUsd} new purchases · {printReport.filamentGrams}g PLA ($
-                    {printReport.filamentCostUsd.toFixed(2)})
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-1 flex-wrap">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#7a7468] mr-1">
-                  About to buy?
-                </span>
-                {[
-                  {
-                    label: "TRMNL $249",
-                    id: "kindle-desk-eink",
-                    needs: ["kindle-paperwhite", "desk-edge"],
-                  },
-                  {
-                    label: "4K Webcam $199",
-                    id: "iphone-monitor-webcam",
-                    needs: ["old-iphone", "monitor-bezel"],
-                  },
-                  {
-                    label: "Home Hub $229",
-                    id: "ipad-skadis-hub",
-                    needs: ["old-ipad-mini", "skadis-pegboard"],
-                  },
-                  {
-                    label: "Planter $34",
-                    id: "jar-skadis-planter",
-                    needs: ["mason-jar", "skadis-pegboard"],
-                  },
-                ].map((chip) => (
-                  <button
-                    key={chip.id}
-                    onClick={() => interceptShoppingClick(chip.label, chip.id, chip.needs)}
-                    className="px-2 py-0.5 rounded-full bg-white/90 hover:bg-[#1a1d21] hover:text-white border border-[#dcd6c9] text-[10px] font-semibold text-[#4b473e] shadow-2xs transition cursor-pointer"
-                  >
-                    {chip.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Toast feedback */}
-          {toast && (
-            <div className="absolute top-14 right-4 bg-[#1a1d21] text-[#faf8f3] text-xs px-3.5 py-2 rounded-xl shadow-lg max-w-xs z-30">
-              {toast}
-            </div>
-          )}
-
-          {/* Top-right live 3D CAD engineering spec HUD */}
-          <div className="hidden lg:flex absolute top-4 right-4 bg-[#faf8f3]/92 backdrop-blur-sm border border-[#dcd6c9] rounded-xl px-3 py-1.5 text-[10px] font-mono text-[#575249] items-center gap-2.5 shadow-2xs pointer-events-none">
-            <span>
-              CRADLE <strong>{printReport.partWidthMm}×{printReport.partHeightMm}mm</strong>
+      {/* CENTER-TOP SUBTLE HERO TITLE PILL (ZERO OVERLAP WITH 3D MODEL) */}
+      {activeBuild && (
+        <div className="hidden lg:flex flex-col items-center absolute top-[74px] left-1/2 -translate-x-1/2 z-10 pointer-events-none text-center">
+          <div className="px-3.5 py-1.5 rounded-full bg-[#faf8f3]/86 backdrop-blur-md border border-[#dfd9cc]/90 shadow-2xs flex items-center gap-2.5">
+            <span className="text-xs font-bold text-[#1a1d21]">{activeBuild.title}</span>
+            <span className="text-[11px] text-[#8c8577]">·</span>
+            <span className="text-[11px] font-mono text-[#575249]">
+              {oldItem.shortName} + {mountItem.shortName}
             </span>
-            <span className="opacity-35">|</span>
-            <span>
-              JAW <strong>{params.surfaceThicknessMm}mm</strong>
-            </span>
-            <span className="opacity-35">|</span>
-            <span>
-              SUPPORTS <strong>{printReport.needsSupports ? "REQ" : "0"}</strong>
+            <span className="text-[11px] text-[#8c8577]">·</span>
+            <span className="text-[11px] font-semibold text-[#2f7d5c]">
+              {printReport.filamentGrams}g PLA (${printReport.filamentCostUsd.toFixed(2)})
             </span>
           </div>
+        </div>
+      )}
 
-          {/* Bottom-center tactile assembly controls */}
-          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-[#faf8f3]/95 backdrop-blur-sm border border-[#dcd6c9] rounded-full px-4 py-2 shadow-sm flex items-center gap-4">
-            <div className="flex items-center gap-2">
-              <Layers className="w-3.5 h-3.5 text-[#6e685d]" />
-              <span className="text-[11px] font-semibold text-[#575249]">Snap</span>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.02}
-                value={explode}
-                onChange={(e) => setExplode(parseFloat(e.target.value))}
-                className="w-24 cursor-pointer"
-                aria-label="Explode assembly view"
-              />
-              <span className="text-[11px] font-semibold text-[#575249]">Explode</span>
-            </div>
+      {/* TOAST FEEDBACK */}
+      {toast && (
+        <div className="absolute top-[118px] left-1/2 -translate-x-1/2 bg-[#1a1d21] text-[#faf8f3] text-xs px-4 py-2 rounded-full shadow-lg z-30">
+          {toast}
+        </div>
+      )}
 
-            <div className="h-4 w-px bg-[#dcd6c9]" />
+      {/* BOTTOM-CENTER FLOATING STUDIO DOCK */}
+      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-[#faf8f3]/92 backdrop-blur-md border border-[#dcd6c9] rounded-full px-3.5 py-2 shadow-sm flex items-center gap-3 z-20">
+        <div className="flex items-center gap-2">
+          <Layers className="w-3.5 h-3.5 text-[#6e685d]" />
+          <span className="text-[11px] font-semibold text-[#575249]">Snap</span>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.02}
+            value={explode}
+            onChange={(e) => setExplode(parseFloat(e.target.value))}
+            className="w-20 cursor-pointer"
+            aria-label="Explode assembly view"
+          />
+          <span className="text-[11px] font-semibold text-[#575249]">Explode</span>
+        </div>
 
+        <div className="h-4 w-px bg-[#dcd6c9]" />
+
+        <div className="hidden md:flex items-center gap-1">
+          {(["hero", "side", "top"] as const).map((p) => (
             <button
-              onClick={() => setShowOnlyPart((v) => !v)}
-              className={`text-[11px] font-semibold px-2.5 py-1 rounded-full inline-flex items-center gap-1 transition cursor-pointer ${
-                showOnlyPart
-                  ? "bg-[#d96b43] text-white"
-                  : "bg-[#efeae0] text-[#4b473e] hover:bg-[#e5dfd2]"
+              key={p}
+              onClick={() => {
+                setCamPreset(p);
+                sceneRef.current?.setCameraPreset(p);
+              }}
+              className={`px-2 py-0.5 rounded-full text-[10px] font-semibold capitalize transition cursor-pointer ${
+                camPreset === p
+                  ? "bg-[#1a1d21] text-white"
+                  : "text-[#6e685d] hover:bg-[#ece7dc]"
               }`}
             >
-              <Eye className="w-3 h-3" /> {showOnlyPart ? "220mm Bed" : "Full Build"}
+              {p}
             </button>
+          ))}
+        </div>
 
-            <div className="h-4 w-px bg-[#dcd6c9]" />
+        <button
+          onClick={() => setShowOnlyPart((v) => !v)}
+          className={`text-[11px] font-semibold px-2.5 py-1 rounded-full inline-flex items-center gap-1 transition cursor-pointer ${
+            showOnlyPart
+              ? "bg-[#d96b43] text-white"
+              : "bg-[#efeae0] text-[#4b473e] hover:bg-[#e5dfd2]"
+          }`}
+        >
+          <Eye className="w-3 h-3" /> {showOnlyPart ? "220mm Bed" : "Full Build"}
+        </button>
 
-            <div className="flex items-center gap-1.5" title="PLA filament color">
-              {PLA_COLORS.map((c) => (
-                <button
-                  key={c.hex}
-                  onClick={() => setParams((p) => ({ ...p, filamentColor: c.hex }))}
-                  className={`w-4 h-4 rounded-full cursor-pointer transition ${
-                    params.filamentColor === c.hex ? "ring-2 ring-offset-1 ring-[#1a1d21]" : ""
-                  }`}
-                  style={{ backgroundColor: c.hex }}
-                  title={c.name}
-                />
-              ))}
-            </div>
+        <div className="h-4 w-px bg-[#dcd6c9]" />
 
+        <div className="flex items-center gap-1.5" title="PLA filament color">
+          {PLA_COLORS.map((c) => (
             <button
-              onClick={() => sceneRef.current?.resetCamera()}
-              className="p-1 text-[#6e685d] hover:text-[#1a1d21] cursor-pointer"
-              title="Reset 3D camera"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </main>
+              key={c.hex}
+              onClick={() => setParams((p) => ({ ...p, filamentColor: c.hex }))}
+              className={`w-4 h-4 rounded-full cursor-pointer transition ${
+                params.filamentColor === c.hex ? "ring-2 ring-offset-1 ring-[#1a1d21]" : ""
+              }`}
+              style={{ backgroundColor: c.hex }}
+              title={c.name}
+            />
+          ))}
+        </div>
 
-        {/* RIGHT PANEL: 3. CUSTOM CONNECTOR SPECS + .STL EXPORT + REVIVAL GUIDE */}
-        <aside className="w-80 border-l border-[#e3ded4] bg-[#faf8f3] flex flex-col min-h-0 z-10 overflow-y-auto">
-          {/* Printability Verdict */}
-          <div
-            className={`p-3.5 border-b ${
-              printReport.printable
-                ? "bg-[#e9f5ee] border-[#c4e3d0]"
-                : "bg-[#fdecec] border-[#f5c2c2]"
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div
-                className={`flex items-center gap-1.5 font-bold text-xs tracking-wide ${
-                  printReport.printable ? "text-[#1e5c41]" : "text-[#a61d24]"
-                }`}
-              >
-                {printReport.printable ? (
-                  <>
-                    <CheckCircle2 className="w-4 h-4" /> YES — READY TO PRINT
-                  </>
-                ) : (
-                  <>
-                    <AlertTriangle className="w-4 h-4" /> NO — {printReport.issues.length} PRINT ISSUE
-                    {printReport.issues.length > 1 ? "S" : ""}
-                  </>
-                )}
-              </div>
-              {!printReport.printable && (
-                <button
-                  onClick={() => setParams(autoFixPartParams(oldItem, params))}
-                  className="px-2.5 py-1 rounded-md bg-[#a61d24] text-white text-[10px] font-bold hover:bg-[#86161c] cursor-pointer"
-                >
-                  Auto-Fix
-                </button>
+        <button
+          onClick={() => {
+            setCamPreset("hero");
+            sceneRef.current?.resetCamera();
+          }}
+          className="p-1 text-[#6e685d] hover:text-[#1a1d21] cursor-pointer"
+          title="Reset 3D camera"
+        >
+          <RotateCcw className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      {/* FLOATING RIGHT FROSTED CARD — PRINT SPECS, .STL EXPORT & REVIVAL APP */}
+      <aside className="absolute top-[74px] bottom-4 right-4 w-[280px] rounded-2xl border border-[#dfd9cc]/90 bg-[#faf8f3]/86 backdrop-blur-md shadow-sm flex flex-col overflow-y-auto z-10">
+        {/* Printability Verdict */}
+        <div
+          className={`p-3.5 border-b ${
+            printReport.printable
+              ? "bg-[#e9f5ee]/85 border-[#c4e3d0]"
+              : "bg-[#fdecec]/90 border-[#f5c2c2]"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div
+              className={`flex items-center gap-1.5 font-bold text-xs tracking-wide ${
+                printReport.printable ? "text-[#1e5c41]" : "text-[#a61d24]"
+              }`}
+            >
+              {printReport.printable ? (
+                <>
+                  <CheckCircle2 className="w-4 h-4" /> READY TO PRINT
+                </>
+              ) : (
+                <>
+                  <AlertTriangle className="w-4 h-4" /> {printReport.issues.length} PRINT ISSUE
+                  {printReport.issues.length > 1 ? "S" : ""}
+                </>
               )}
             </div>
-
-            <div className="mt-2 grid grid-cols-3 gap-1.5 text-center">
-              <div className="bg-white/75 rounded-lg py-1.5 px-1">
-                <div className="text-[10px] text-[#6e685d]">TIME</div>
-                <div className="text-xs font-bold">{printReport.printTimeMin} min</div>
-              </div>
-              <div className="bg-white/75 rounded-lg py-1.5 px-1">
-                <div className="text-[10px] text-[#6e685d]">PLA MASS</div>
-                <div className="text-xs font-bold">{printReport.filamentGrams}g</div>
-              </div>
-              <div className="bg-white/75 rounded-lg py-1.5 px-1">
-                <div className="text-[10px] text-[#6e685d]">COST</div>
-                <div className="text-xs font-bold">${printReport.filamentCostUsd.toFixed(2)}</div>
-              </div>
-            </div>
-
-            {printReport.issues.length > 0 && (
-              <div className="mt-2.5 space-y-1.5">
-                {printReport.issues.map((issue) => (
-                  <div
-                    key={issue.id}
-                    className="p-2 rounded-lg bg-white/90 border border-[#f0c5c5] text-[11px]"
-                  >
-                    <div className="font-semibold text-[#991b1b]">{issue.title}</div>
-                    <div className="text-[#575249] mt-0.5">{issue.detail}</div>
-                  </div>
-                ))}
-              </div>
+            {!printReport.printable && (
+              <button
+                onClick={() => setParams(autoFixPartParams(oldItem, params))}
+                className="px-2 py-0.5 rounded-md bg-[#a61d24] text-white text-[10px] font-bold hover:bg-[#86161c] cursor-pointer"
+              >
+                Auto-Fix
+              </button>
             )}
           </div>
 
-          {/* Parametric Part Sliders */}
-          <div className="p-3.5 border-b border-[#e3ded4] space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#6e685d]">
-                3. Tune Custom 3D Connector
-              </h3>
-              <span className="text-[10px] font-mono text-[#8c8577]">
-                {printReport.partWidthMm}×{printReport.partHeightMm}mm
-              </span>
+          <div className="mt-2 grid grid-cols-3 gap-1.5 text-center">
+            <div className="bg-white/80 rounded-lg py-1.5 px-1">
+              <div className="text-[9px] font-bold text-[#7a7468]">TIME</div>
+              <div className="text-xs font-bold">{printReport.printTimeMin}m</div>
             </div>
-
-            <label className="block space-y-1">
-              <div className="flex justify-between text-xs">
-                <span className="text-[#4b473e]">Mount / Desk Thickness</span>
-                <span className="font-mono font-semibold">{params.surfaceThicknessMm} mm</span>
-              </div>
-              <input
-                type="range"
-                min={4}
-                max={45}
-                step={1}
-                value={params.surfaceThicknessMm}
-                onChange={(e) =>
-                  setParams((p) => ({ ...p, surfaceThicknessMm: parseFloat(e.target.value) }))
-                }
-                className="w-full cursor-pointer"
-              />
-            </label>
-
-            <label className="block space-y-1">
-              <div className="flex justify-between text-xs">
-                <span className="text-[#4b473e]">Wall Thickness</span>
-                <span className="font-mono font-semibold">{params.wallMm.toFixed(1)} mm</span>
-              </div>
-              <input
-                type="range"
-                min={1.6}
-                max={5.0}
-                step={0.2}
-                value={params.wallMm}
-                onChange={(e) => setParams((p) => ({ ...p, wallMm: parseFloat(e.target.value) }))}
-                className="w-full cursor-pointer"
-              />
-            </label>
-
-            <label className="block space-y-1">
-              <div className="flex justify-between text-xs">
-                <span className="text-[#4b473e]">Fit Clearance (Tolerance)</span>
-                <span className="font-mono font-semibold">{params.clearanceMm.toFixed(2)} mm</span>
-              </div>
-              <input
-                type="range"
-                min={0.1}
-                max={1.0}
-                step={0.05}
-                value={params.clearanceMm}
-                onChange={(e) =>
-                  setParams((p) => ({ ...p, clearanceMm: parseFloat(e.target.value) }))
-                }
-                className="w-full cursor-pointer"
-              />
-            </label>
-
-            <label className="block space-y-1">
-              <div className="flex justify-between text-xs">
-                <span className="text-[#4b473e]">Viewing Tilt Angle</span>
-                <span className="font-mono font-semibold">{params.tiltDeg}°</span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={32}
-                step={2}
-                value={params.tiltDeg}
-                onChange={(e) => setParams((p) => ({ ...p, tiltDeg: parseFloat(e.target.value) }))}
-                className="w-full cursor-pointer"
-              />
-            </label>
-
-            <label className="flex items-center justify-between text-xs pt-1 cursor-pointer">
-              <span className="text-[#4b473e]">Charging Cable Relief Slot</span>
-              <input
-                type="checkbox"
-                checked={params.cableSlot}
-                onChange={(e) => setParams((p) => ({ ...p, cableSlot: e.target.checked }))}
-                className="w-4 h-4 accent-[#d96b43] cursor-pointer"
-              />
-            </label>
-
-            <button
-              onClick={() => {
-                sceneRef.current?.exportStl(`spares-${activeBuild?.id ?? "connector"}.stl`);
-                showToast(`Exported 1:1 mm slicer-ready .STL (${printReport.filamentGrams}g PLA)!`);
-              }}
-              className="w-full py-2.5 rounded-xl bg-[#d96b43] hover:bg-[#c25933] text-white font-semibold text-xs inline-flex items-center justify-center gap-2 shadow-xs transition cursor-pointer"
-            >
-              <Download className="w-4 h-4" /> Download 3D-Printable .STL
-            </button>
+            <div className="bg-white/80 rounded-lg py-1.5 px-1">
+              <div className="text-[9px] font-bold text-[#7a7468]">PLA</div>
+              <div className="text-xs font-bold">{printReport.filamentGrams}g</div>
+            </div>
+            <div className="bg-white/80 rounded-lg py-1.5 px-1">
+              <div className="text-[9px] font-bold text-[#7a7468]">COST</div>
+              <div className="text-xs font-bold">${printReport.filamentCostUsd.toFixed(2)}</div>
+            </div>
           </div>
 
-          {/* Revival & Assembly Guide */}
-          {activeBuild && (
-            <div className="p-3.5 space-y-2.5">
-              <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#6e685d] flex items-center gap-1.5">
-                <Wrench className="w-3.5 h-3.5" /> Make It Alive (0 Extra Parts)
-              </h3>
-              <ol className="space-y-2 text-xs text-[#423e37]">
-                {activeBuild.revivalSteps.map((step, idx) => (
-                  <li key={idx} className="flex gap-2">
-                    <span className="w-4 h-4 rounded-full bg-[#e8e2d6] text-[#4b473e] font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
-                      {idx + 1}
-                    </span>
-                    <span className="leading-relaxed">{step}</span>
-                  </li>
-                ))}
-              </ol>
-
-              {activeBuild.hasEinkDashboard && (
-                <button
-                  onClick={() => openRevivalRoute("eink")}
-                  className="w-full mt-2 py-2 rounded-xl border border-[#1a1d21] bg-white hover:bg-[#1a1d21] hover:text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
+          {printReport.issues.length > 0 && (
+            <div className="mt-2 space-y-1.5">
+              {printReport.issues.map((issue) => (
+                <div
+                  key={issue.id}
+                  className="p-2 rounded-lg bg-white/90 border border-[#f0c5c5] text-[11px]"
                 >
-                  <Monitor className="w-3.5 h-3.5" /> Open Live E-Ink Dashboard (?eink)
-                </button>
-              )}
-              {activeBuild.hasHomeHub && (
-                <button
-                  onClick={() => openRevivalRoute("hub")}
-                  className="w-full mt-2 py-2 rounded-xl border border-[#1a1d21] bg-white hover:bg-[#1a1d21] hover:text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
-                >
-                  <Monitor className="w-3.5 h-3.5" /> Open Live Home &amp; Kitchen Hub (?hub)
-                </button>
-              )}
-              {activeBuild.hasWebcamGuide && (
-                <button
-                  onClick={() => openRevivalRoute("webcam")}
-                  className="w-full mt-2 py-2 rounded-xl border border-[#1a1d21] bg-white hover:bg-[#1a1d21] hover:text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
-                >
-                  <Monitor className="w-3.5 h-3.5" /> Open Live Webcam &amp; Ring-Light (?webcam)
-                </button>
-              )}
-              {(activeBuild.hasEinkDashboard ||
-                activeBuild.hasHomeHub ||
-                activeBuild.hasWebcamGuide) && (
-                <div className="mt-2.5 p-2.5 rounded-xl bg-white border border-[#e3ded4] flex items-center gap-3">
-                  <img
-                    src={`https://api.qrserver.com/v1/create-qr-code/?size=96x96&bgcolor=faf8f3&color=1a1d21&data=${encodeURIComponent(
-                      `${window.location.origin}${window.location.pathname}?${
-                        activeBuild.hasEinkDashboard
-                          ? "eink"
-                          : activeBuild.hasHomeHub
-                          ? "hub"
-                          : "webcam"
-                      }=${slug}`
-                    )}`}
-                    alt="Scan on spare device"
-                    className="w-14 h-14 rounded-md border border-[#e3ded4] shrink-0"
-                  />
-                  <div className="text-[11px] leading-snug text-[#575249]">
-                    <div className="font-bold text-[#1a1d21]">Scan on your old device</div>
-                    <div>Opens the live Convex-synced revival app directly on your Kindle, iPad, or phone.</div>
-                  </div>
+                  <div className="font-semibold text-[#991b1b]">{issue.title}</div>
+                  <div className="text-[#575249] mt-0.5">{issue.detail}</div>
                 </div>
-              )}
+              ))}
             </div>
           )}
-        </aside>
-      </div>
+        </div>
+
+        {/* Parametric Part Sliders */}
+        <div className="p-3.5 border-b border-[#e5dfd4] space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-[10px] font-bold uppercase tracking-wider text-[#7a7468]">
+              Tune Connector (1:1 mm)
+            </h3>
+            <span className="text-[10px] font-mono text-[#8c8577]">
+              {printReport.partWidthMm}×{printReport.partHeightMm}mm
+            </span>
+          </div>
+
+          <label className="block space-y-0.5">
+            <div className="flex justify-between text-[11px]">
+              <span className="text-[#4b473e]">Mount Thickness</span>
+              <span className="font-mono font-semibold">{params.surfaceThicknessMm} mm</span>
+            </div>
+            <input
+              type="range"
+              min={4}
+              max={45}
+              step={1}
+              value={params.surfaceThicknessMm}
+              onChange={(e) =>
+                setParams((p) => ({ ...p, surfaceThicknessMm: parseFloat(e.target.value) }))
+              }
+              className="w-full cursor-pointer"
+            />
+          </label>
+
+          <label className="block space-y-0.5">
+            <div className="flex justify-between text-[11px]">
+              <span className="text-[#4b473e]">Wall Strength</span>
+              <span className="font-mono font-semibold">{params.wallMm.toFixed(1)} mm</span>
+            </div>
+            <input
+              type="range"
+              min={1.6}
+              max={5.0}
+              step={0.2}
+              value={params.wallMm}
+              onChange={(e) => setParams((p) => ({ ...p, wallMm: parseFloat(e.target.value) }))}
+              className="w-full cursor-pointer"
+            />
+          </label>
+
+          <label className="block space-y-0.5">
+            <div className="flex justify-between text-[11px]">
+              <span className="text-[#4b473e]">Fit Clearance</span>
+              <span className="font-mono font-semibold">{params.clearanceMm.toFixed(2)} mm</span>
+            </div>
+            <input
+              type="range"
+              min={0.1}
+              max={1.0}
+              step={0.05}
+              value={params.clearanceMm}
+              onChange={(e) =>
+                setParams((p) => ({ ...p, clearanceMm: parseFloat(e.target.value) }))
+              }
+              className="w-full cursor-pointer"
+            />
+          </label>
+
+          <label className="block space-y-0.5">
+            <div className="flex justify-between text-[11px]">
+              <span className="text-[#4b473e]">Tilt Angle</span>
+              <span className="font-mono font-semibold">{params.tiltDeg}°</span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={32}
+              step={2}
+              value={params.tiltDeg}
+              onChange={(e) => setParams((p) => ({ ...p, tiltDeg: parseFloat(e.target.value) }))}
+              className="w-full cursor-pointer"
+            />
+          </label>
+
+          <label className="flex items-center justify-between text-[11px] pt-0.5 cursor-pointer">
+            <span className="text-[#4b473e]">USB-C Cable Relief Slot</span>
+            <input
+              type="checkbox"
+              checked={params.cableSlot}
+              onChange={(e) => setParams((p) => ({ ...p, cableSlot: e.target.checked }))}
+              className="w-3.5 h-3.5 accent-[#d96b43] cursor-pointer"
+            />
+          </label>
+
+          <button
+            onClick={() => {
+              sceneRef.current?.exportStl(`spares-${activeBuild?.id ?? "connector"}.stl`);
+              showToast(`Exported Z-up 1:1 mm .STL (${printReport.filamentGrams}g PLA)!`);
+            }}
+            className="w-full py-2.5 rounded-xl bg-[#d96b43] hover:bg-[#c25933] text-white font-semibold text-xs inline-flex items-center justify-center gap-2 shadow-xs transition cursor-pointer"
+          >
+            <Download className="w-4 h-4" /> Download .STL (1:1 mm)
+          </button>
+        </div>
+
+        {/* Same-Day Revival App + Steps */}
+        {activeBuild && (
+          <div className="p-3.5 space-y-2.5">
+            <h3 className="text-[10px] font-bold uppercase tracking-wider text-[#7a7468] flex items-center gap-1.5">
+              <Wrench className="w-3 h-3" /> Make It Alive Today
+            </h3>
+
+            {activeBuild.hasEinkDashboard && (
+              <button
+                onClick={() => openRevivalRoute("eink")}
+                className="w-full py-2 rounded-xl bg-[#1a1d21] hover:bg-[#32373e] text-[#faf8f3] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
+              >
+                <Monitor className="w-3.5 h-3.5" /> Launch Kindle E-Ink App
+              </button>
+            )}
+            {activeBuild.hasHomeHub && (
+              <button
+                onClick={() => openRevivalRoute("hub")}
+                className="w-full py-2 rounded-xl bg-[#1a1d21] hover:bg-[#32373e] text-[#faf8f3] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
+              >
+                <Monitor className="w-3.5 h-3.5" /> Launch Kitchen &amp; Home Hub
+              </button>
+            )}
+            {activeBuild.hasWebcamGuide && (
+              <button
+                onClick={() => openRevivalRoute("webcam")}
+                className="w-full py-2 rounded-xl bg-[#1a1d21] hover:bg-[#32373e] text-[#faf8f3] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
+              >
+                <Monitor className="w-3.5 h-3.5" /> Launch Studio Ring-Light
+              </button>
+            )}
+
+            {(activeBuild.hasEinkDashboard ||
+              activeBuild.hasHomeHub ||
+              activeBuild.hasWebcamGuide) && (
+              <div className="pt-0.5">
+                <button
+                  onClick={() => setShowQr((q) => !q)}
+                  className="text-[11px] font-semibold text-[#575249] hover:text-[#1a1d21] underline underline-offset-2 cursor-pointer"
+                >
+                  {showQr ? "Hide QR code" : "Scan QR to open on your old device"}
+                </button>
+                {showQr && (
+                  <div className="mt-2 p-2.5 rounded-xl bg-white border border-[#e3ded4] flex items-center gap-2.5">
+                    <img
+                      src={`https://api.qrserver.com/v1/create-qr-code/?size=96x96&bgcolor=faf8f3&color=1a1d21&data=${encodeURIComponent(
+                        `${window.location.origin}${window.location.pathname}?${
+                          activeBuild.hasEinkDashboard
+                            ? "eink"
+                            : activeBuild.hasHomeHub
+                            ? "hub"
+                            : "webcam"
+                        }=${slug}`
+                      )}`}
+                      alt="Scan on spare device"
+                      className="w-14 h-14 rounded-md border border-[#e3ded4] shrink-0"
+                    />
+                    <div className="text-[10px] leading-snug text-[#575249]">
+                      Point your Kindle, iPad, or phone camera here to open synced live.
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <ol className="space-y-1.5 text-[11px] text-[#575249] pt-1">
+              {activeBuild.revivalSteps.map((step, idx) => (
+                <li key={idx} className="flex gap-2">
+                  <span className="w-4 h-4 rounded-full bg-[#e8e2d6] text-[#4b473e] font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
+                    {idx + 1}
+                  </span>
+                  <span className="leading-relaxed">{step}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+      </aside>
 
       {showScanModal && (
         <ScanDrawerModal
@@ -1220,6 +1211,7 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
             setInventoryIds(ids);
             if (custom.length > 0) setCustomItems((prev) => [...custom, ...prev]);
             setGoalFilter("all");
+            setLeftTab("builds");
             showToast(summary);
           }}
           onClose={() => setShowScanModal(false)}

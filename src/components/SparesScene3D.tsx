@@ -12,6 +12,7 @@ import type { ConnectorStyle, PartParams } from "../../convex/lib/partEngine";
 export interface SparesSceneHandle {
   exportStl: (filename: string) => void;
   resetCamera: () => void;
+  setCameraPreset: (preset: "hero" | "side" | "top") => void;
 }
 
 interface SparesSceneProps {
@@ -692,7 +693,8 @@ export const SparesScene3D = forwardRef<SparesSceneHandle, SparesSceneProps>(
 
     const targetExplodeRef = useRef(explode);
     const currentExplodeRef = useRef(explode);
-    const cameraStateRef = useRef({ theta: 0.54, phi: 0.42, radius: 5.55 });
+    const targetCamRef = useRef({ theta: 0.52, phi: 0.38, radius: 5.25 });
+    const currentCamRef = useRef({ theta: 0.52, phi: 0.38, radius: 5.25 });
 
     targetExplodeRef.current = explode;
 
@@ -726,7 +728,16 @@ export const SparesScene3D = forwardRef<SparesSceneHandle, SparesSceneProps>(
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       },
       resetCamera() {
-        cameraStateRef.current = { theta: 0.54, phi: 0.42, radius: 5.55 };
+        targetCamRef.current = { theta: 0.52, phi: 0.38, radius: 5.25 };
+      },
+      setCameraPreset(preset: "hero" | "side" | "top") {
+        if (preset === "side") {
+          targetCamRef.current = { theta: 1.48, phi: 0.22, radius: 4.8 };
+        } else if (preset === "top") {
+          targetCamRef.current = { theta: 0.15, phi: 1.18, radius: 5.2 };
+        } else {
+          targetCamRef.current = { theta: 0.52, phi: 0.38, radius: 5.25 };
+        }
       },
     }));
 
@@ -736,10 +747,11 @@ export const SparesScene3D = forwardRef<SparesSceneHandle, SparesSceneProps>(
       if (!el) return;
 
       const scene = new THREE.Scene();
-      scene.background = new THREE.Color("#f3efe6");
+      scene.background = new THREE.Color("#f2eee5");
+      scene.fog = new THREE.Fog("#f2eee5", 8.5, 19);
 
       const camera = new THREE.PerspectiveCamera(
-        36,
+        35,
         Math.max(el.clientWidth, 1) / Math.max(el.clientHeight, 1),
         0.1,
         80
@@ -751,39 +763,45 @@ export const SparesScene3D = forwardRef<SparesSceneHandle, SparesSceneProps>(
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.04;
+      renderer.toneMappingExposure = 1.08;
       el.innerHTML = "";
       el.appendChild(renderer.domElement);
 
-      scene.add(new THREE.HemisphereLight("#fffdf8", "#d8d1c5", 1.1));
+      // Warm gallery architectural 3-point lighting
+      scene.add(new THREE.HemisphereLight("#fffdf9", "#d4cbbd", 1.18));
 
-      const key = new THREE.DirectionalLight("#fffaf0", 1.5);
-      key.position.set(4.5, 6.5, 5.0);
+      const key = new THREE.DirectionalLight("#fff8eb", 1.65);
+      key.position.set(4.8, 7.2, 5.2);
       key.castShadow = true;
       key.shadow.mapSize.set(2048, 2048);
       key.shadow.camera.near = 1;
       key.shadow.camera.far = 20;
-      key.shadow.camera.left = -4;
-      key.shadow.camera.right = 4;
-      key.shadow.camera.top = 4;
-      key.shadow.camera.bottom = -4;
-      key.shadow.bias = -0.0005;
+      key.shadow.camera.left = -4.2;
+      key.shadow.camera.right = 4.2;
+      key.shadow.camera.top = 4.2;
+      key.shadow.camera.bottom = -4.2;
+      key.shadow.bias = -0.0004;
+      key.shadow.radius = 3;
       scene.add(key);
 
-      const rim = new THREE.DirectionalLight("#dbeafe", 0.55);
-      rim.position.set(-4, 3, -4);
+      const rim = new THREE.DirectionalLight("#dbeafe", 0.65);
+      rim.position.set(-4.5, 3.5, -4.5);
       scene.add(rim);
 
+      const fill = new THREE.DirectionalLight("#fde6d2", 0.35);
+      fill.position.set(-2.5, 1.5, 4.5);
+      scene.add(fill);
+
       const floor = new THREE.Mesh(
-        new THREE.PlaneGeometry(24, 24),
-        new THREE.ShadowMaterial({ opacity: 0.14 })
+        new THREE.PlaneGeometry(32, 32),
+        new THREE.ShadowMaterial({ opacity: 0.16 })
       );
       floor.rotation.x = -Math.PI / 2;
       floor.position.y = -1.75;
       floor.receiveShadow = true;
       scene.add(floor);
 
-      const grid = new THREE.GridHelper(12, 24, "#cfc8ba", "#e2dcd0");
+      const grid = new THREE.GridHelper(18, 36, "#d5cec0", "#e6e0d4");
       grid.position.y = -1.748;
       scene.add(grid);
 
@@ -808,10 +826,10 @@ export const SparesScene3D = forwardRef<SparesSceneHandle, SparesSceneProps>(
         const dy = e.clientY - lastY;
         lastX = e.clientX;
         lastY = e.clientY;
-        cameraStateRef.current.theta -= dx * 0.008;
-        cameraStateRef.current.phi = Math.max(
-          0.12,
-          Math.min(1.25, cameraStateRef.current.phi + dy * 0.007)
+        targetCamRef.current.theta -= dx * 0.008;
+        targetCamRef.current.phi = Math.max(
+          0.1,
+          Math.min(1.28, targetCamRef.current.phi + dy * 0.007)
         );
       };
       const onUp = () => {
@@ -819,9 +837,9 @@ export const SparesScene3D = forwardRef<SparesSceneHandle, SparesSceneProps>(
       };
       const onWheel = (e: WheelEvent) => {
         e.preventDefault();
-        cameraStateRef.current.radius = Math.max(
+        targetCamRef.current.radius = Math.max(
           2.4,
-          Math.min(8.5, cameraStateRef.current.radius + e.deltaY * 0.003)
+          Math.min(8.5, targetCamRef.current.radius + e.deltaY * 0.003)
         );
       };
 
@@ -864,13 +882,19 @@ export const SparesScene3D = forwardRef<SparesSceneHandle, SparesSceneProps>(
           );
         }
 
-        const { theta, phi, radius } = cameraStateRef.current;
+        // Silky damped camera inertia (Apple / HouseOS feel)
+        const cur = currentCamRef.current;
+        const tgt = targetCamRef.current;
+        cur.theta += (tgt.theta - cur.theta) * 0.12;
+        cur.phi += (tgt.phi - cur.phi) * 0.12;
+        cur.radius += (tgt.radius - cur.radius) * 0.12;
+
         camera.position.set(
-          radius * Math.sin(theta) * Math.cos(phi),
-          radius * Math.sin(phi) + 0.2,
-          radius * Math.cos(theta) * Math.cos(phi)
+          cur.radius * Math.sin(cur.theta) * Math.cos(cur.phi),
+          cur.radius * Math.sin(cur.phi) + 0.18,
+          cur.radius * Math.cos(cur.theta) * Math.cos(cur.phi)
         );
-        camera.lookAt(0, 0.02, 0);
+        camera.lookAt(0, 0.0, 0);
         renderer.render(scene, camera);
       };
       animate();
@@ -968,6 +992,29 @@ export const SparesScene3D = forwardRef<SparesSceneHandle, SparesSceneProps>(
 
         assemblyRoot.add(oldMesh);
         assemblyRoot.add(mountMesh);
+
+        // Subtle curved USB-C power cable threading cleanly through the bottom relief slot!
+        if (params.cableSlot && oldItem.portLocation === "bottom" && oldItem.shape !== "mason_jar") {
+          const cableCurve = new THREE.CatmullRomCurve3([
+            new THREE.Vector3(0, -cradleH / 2 + 0.02, 0),
+            new THREE.Vector3(0, -cradleH / 2 - 0.22, 0.04),
+            new THREE.Vector3(0.14, -cradleH / 2 - 0.48, -0.18),
+            new THREE.Vector3(0.32, -cradleH / 2 - 0.68, -0.58),
+          ]);
+          const cableMesh = new THREE.Mesh(
+            new THREE.TubeGeometry(cableCurve, 24, 0.018, 10, false),
+            new THREE.MeshStandardMaterial({ color: "#2b2f36", roughness: 0.72 })
+          );
+          cableMesh.castShadow = true;
+          assemblyRoot.add(cableMesh);
+
+          const plug = new THREE.Mesh(
+            new THREE.BoxGeometry(0.08, 0.12, 0.045),
+            new THREE.MeshStandardMaterial({ color: "#1e2228", roughness: 0.4 })
+          );
+          plug.position.set(0, -cradleH / 2 - 0.04, 0);
+          assemblyRoot.add(plug);
+        }
       } else {
         oldMeshRef.current = null;
         mountMeshRef.current = null;
