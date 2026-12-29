@@ -478,25 +478,54 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
         />
       </div>
 
-      {/* 1. WORDMARK — Top Left, 15px, Zero Nav */}
-      <div className="absolute top-6 left-7 z-20 flex items-center gap-2">
-        <span className="w-2.5 h-2.5 rounded-full bg-[#FF5A1F]" />
-        <span className="text-[15px] font-semibold tracking-tight text-[#111111]">Spares</span>
+      {/* 1. COMPACT TOP ROW — Wordmark left, Sign in with ChatGPT / Share right (never overlaps sentence bar!) */}
+      <div className="absolute top-3.5 left-5 right-5 z-20 flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <span className="w-2.5 h-2.5 rounded-full bg-[#FF5A1F]" />
+          <span className="text-[15px] font-semibold tracking-tight text-[#111111]">Spares</span>
+        </div>
+
+        <div className="flex items-center gap-4 text-[12px] font-medium text-[#6B6B6B]">
+          <button
+            onClick={() => {
+              const clientId = import.meta.env.VITE_OPENAI_OAUTH_CLIENT_ID as string | undefined;
+              if (clientId) {
+                const redirect = encodeURIComponent(window.location.origin + window.location.pathname);
+                const state = Math.random().toString(36).slice(2);
+                window.location.href = `https://auth.openai.com/api/accounts/authorize?response_type=code&client_id=${encodeURIComponent(
+                  clientId
+                )}&redirect_uri=${redirect}&scope=openid%20profile%20email&state=${state}`;
+              } else {
+                setShowScanModal(true);
+              }
+            }}
+            className="hover:text-[#111111] transition cursor-pointer"
+            title="Sign in with ChatGPT / OpenAI OIDC (or use zero-key photo AI)"
+          >
+            Sign in with ChatGPT
+          </button>
+          <button
+            onClick={handleShare}
+            className="hover:text-[#111111] transition cursor-pointer"
+          >
+            {copiedShare ? "Link copied ✓" : "Share"}
+          </button>
+        </div>
       </div>
 
-      {/* 2. GOOGLE-FLIGHTS SENTENCE BAR — Centered Top (max 760px) */}
-      <div className="absolute top-5 left-1/2 -translate-x-1/2 z-20 w-[calc(100%-32px)] max-w-[760px] flex flex-col items-center gap-2.5">
-        <div className="w-full bg-[#FAFAF7] border border-[#E4E2DD] rounded-full px-5 py-2.5 shadow-[0_4px_24px_rgba(0,0,0,0.04)] flex flex-wrap items-center justify-center gap-2 text-[19px] sm:text-[22px] font-medium tracking-[-0.02em] text-[#111111]">
+      {/* 2. GOOGLE-FLIGHTS SENTENCE BAR + NATURAL POP-UP IDEA PILLS */}
+      <div className="absolute top-12 left-1/2 -translate-x-1/2 z-20 w-[calc(100%-24px)] max-w-[740px] flex flex-col items-center gap-2">
+        <div className="w-full bg-[#FAFAF7] border border-[#E4E2DD] rounded-3xl sm:rounded-full px-4 py-2 shadow-[0_4px_24px_rgba(0,0,0,0.04)] flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 text-[16px] sm:text-[20px] font-medium tracking-[-0.02em] text-[#111111]">
           <span className="text-[#6B6B6B]">Turn my</span>
 
           {/* Field 1: Old Thing selector + Camera icon */}
-          <div className="inline-flex items-center bg-[#F1F0EC] rounded-full pl-3.5 pr-1.5 py-1 border border-transparent focus-within:border-[#FF5A1F] transition">
+          <div className="inline-flex items-center bg-[#F1F0EC] rounded-full pl-3 pr-1 py-0.5 border border-transparent focus-within:border-[#FF5A1F] transition">
             <div className="relative inline-flex items-center">
               <select
                 aria-label="Choose your old item"
                 value={oldItem.id}
                 onChange={(e) => handleSelectOldItem(e.target.value)}
-                className="appearance-none bg-transparent pr-6 font-semibold text-[#111111] focus:outline-none cursor-pointer"
+                className="appearance-none bg-transparent pr-5 font-semibold text-[#111111] focus:outline-none cursor-pointer"
               >
                 {selectableOldItems.map((item) => (
                   <option key={item.id} value={item.id}>
@@ -504,26 +533,26 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
                   </option>
                 ))}
               </select>
-              <ChevronDown className="w-4 h-4 text-[#6B6B6B] pointer-events-none -ml-5" />
+              <ChevronDown className="w-3.5 h-3.5 text-[#6B6B6B] pointer-events-none -ml-4" />
             </div>
             <button
               onClick={() => setShowScanModal(true)}
-              title="Scan drawer or paste item"
-              className="ml-1 p-1.5 rounded-full hover:bg-white text-[#6B6B6B] hover:text-[#111111] transition cursor-pointer"
+              title="Add a photo & get AI build ideas"
+              className="ml-1 p-1.5 rounded-full hover:bg-white text-[#FF5A1F] hover:text-[#111111] transition cursor-pointer"
             >
               <Camera className="w-4 h-4" />
             </button>
           </div>
 
-          <span className="text-[#6B6B6B]">into a</span>
+          <span className="text-[#6B6B6B]">into</span>
 
-          {/* Field 2: Ranked Jobs for that item */}
-          <div className="relative inline-flex items-center bg-[#F1F0EC] rounded-full px-3.5 py-1 border border-transparent focus-within:border-[#FF5A1F] transition">
+          {/* Field 2: Active Idea */}
+          <div className="relative inline-flex items-center bg-[#F1F0EC] rounded-full px-3 py-0.5 border border-transparent focus-within:border-[#FF5A1F] transition">
             <select
               aria-label="Choose what to turn it into"
               value={activeBuild?.id ?? ""}
               onChange={(e) => applyBuild(e.target.value)}
-              className="appearance-none bg-transparent pr-6 font-semibold text-[#111111] focus:outline-none cursor-pointer max-w-[260px] truncate"
+              className="appearance-none bg-transparent pr-5 font-semibold text-[#111111] focus:outline-none cursor-pointer max-w-[230px] sm:max-w-[280px] truncate"
             >
               {jobsForCurrentItem.map((job) => (
                 <option key={job.id} value={job.id}>
@@ -531,31 +560,49 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
                 </option>
               ))}
             </select>
-            <ChevronDown className="w-4 h-4 text-[#6B6B6B] pointer-events-none -ml-5" />
+            <ChevronDown className="w-3.5 h-3.5 text-[#6B6B6B] pointer-events-none -ml-4" />
           </div>
         </div>
 
-        {/* 3 Quiet Gray Explore Starter Chips (Google Flights Explore vibe) */}
-        <div className="hidden sm:flex items-center gap-3 text-[12px] text-[#6B6B6B]">
-          {STARTER_CHIPS.map((chip, idx) => (
-            <div key={chip.buildId} className="inline-flex items-center gap-3">
-              {idx > 0 && <span className="text-[#C8C5BE]">·</span>}
+        {/* NATURAL POP-UP IDEA PILLS — Ideas surface immediately right below the bar! */}
+        <div className="flex flex-wrap items-center justify-center gap-1.5 px-2">
+          {jobsForCurrentItem.map((job) => {
+            const active = job.id === activeBuild?.id;
+            return (
               <button
+                key={job.id}
+                onClick={() => applyBuild(job.id)}
+                className={`px-3 py-1 rounded-full text-[12px] font-medium transition cursor-pointer border ${
+                  active
+                    ? "bg-[#111111] text-[#FAFAF7] border-[#111111]"
+                    : "bg-[#FAFAF7]/90 text-[#444444] border-[#E4E2DD] hover:border-[#111111]"
+                }`}
+              >
+                {job.title}
+                <span className={`ml-1.5 font-mono text-[10px] ${active ? "text-[#FF5A1F]" : "text-[#6B6B6B]"}`}>
+                  −${job.moneySavedUsd}
+                </span>
+              </button>
+            );
+          })}
+          {STARTER_CHIPS.filter((c) => c.oldItemId !== oldItem.id)
+            .slice(0, 2)
+            .map((chip) => (
+              <button
+                key={chip.buildId}
                 onClick={() => applyBuild(chip.buildId)}
-                className="hover:text-[#111111] transition cursor-pointer"
+                className="px-2.5 py-1 rounded-full text-[11px] font-medium text-[#6B6B6B] hover:text-[#111111] bg-[#F1F0EC]/80 hover:bg-[#FAFAF7] border border-transparent hover:border-[#E4E2DD] transition cursor-pointer"
               >
                 {chip.label}
               </button>
-            </div>
-          ))}
+            ))}
         </div>
       </div>
 
-      {/* 3. BOTTOM CENTER STAGE CONTROLS — One Mono Fact Line + Two 48px Pill Buttons + Quiet Adjust */}
-      <div className="absolute bottom-8 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-3.5 w-full max-w-xl px-4">
-        {/* Hidden Load Check — only speaks up in red if a build fails */}
+      {/* 3. BOTTOM CENTER STAGE CONTROLS — Safe on narrow split panes too! */}
+      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2.5 w-full max-w-xl px-4">
         {!printReport.printable && (
-          <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#FDECEC] text-[#D93025] text-[12px] font-medium">
+          <div className="flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#FDECEC] text-[#D93025] text-[12px] font-medium">
             <span>{printReport.issues[0]?.title}</span>
             <button
               onClick={() => setParams(autoFixPartParams(oldItem, params))}
@@ -566,8 +613,7 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
           </div>
         )}
 
-        {/* Single Mono Fact Line (13px) */}
-        <div className="font-mono text-[13px] text-[#555555] tracking-[-0.01em] text-center bg-[#F1F0EC]/80 backdrop-blur-xs px-3 py-1 rounded-full">
+        <div className="font-mono text-[12px] sm:text-[13px] text-[#555555] tracking-[-0.01em] text-center bg-[#F1F0EC]/85 backdrop-blur-xs px-3 py-1 rounded-full">
           {printReport.filamentGrams}g PLA · {printReport.printTimeMin} min ·{" "}
           <span className="text-[#111111] font-semibold">
             $0 to buy (saves ${activeBuild?.moneySavedUsd ?? 0})
@@ -575,11 +621,10 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
           · fits 220mm bed ✓
         </div>
 
-        {/* Two 48px Pill Buttons (12px gap) */}
-        <div className="flex items-center justify-center gap-3">
+        <div className="flex items-center justify-center gap-2.5">
           <button
             onClick={handleDownloadStl}
-            className="h-12 px-7 rounded-full bg-[#111111] hover:bg-[#2a2a2a] text-[#FAFAF7] text-[15px] font-semibold inline-flex items-center gap-2 shadow-[0_6px_20px_rgba(0,0,0,0.12)] transition cursor-pointer"
+            className="h-11 px-6 rounded-full bg-[#111111] hover:bg-[#2a2a2a] text-[#FAFAF7] text-[14px] font-semibold inline-flex items-center gap-2 shadow-[0_6px_20px_rgba(0,0,0,0.12)] transition cursor-pointer"
           >
             {downloaded ? (
               <>
@@ -595,109 +640,101 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
           {hasLiveApp && (
             <button
               onClick={openRevival}
-              className="h-12 px-6 rounded-full bg-[#FAFAF7] hover:bg-white border border-[#D4D1CA] text-[#111111] text-[15px] font-semibold inline-flex items-center gap-2 transition cursor-pointer"
+              className="h-11 px-5 rounded-full bg-[#FAFAF7] hover:bg-white border border-[#D4D1CA] text-[#111111] text-[14px] font-semibold inline-flex items-center gap-2 transition cursor-pointer"
             >
               Open live app <ExternalLink className="w-4 h-4 text-[#6B6B6B]" />
             </button>
           )}
         </div>
 
-        {/* One Quiet "Adjust" Popover (3 rows max: Fit, Color, Assembly) */}
-        <div className="relative">
+        <div className="flex items-center gap-5 text-[12px] font-medium text-[#6B6B6B]">
           <button
-            onClick={() => setShowAdjust((v) => !v)}
-            className="text-[12px] font-medium text-[#6B6B6B] hover:text-[#111111] inline-flex items-center gap-1.5 transition cursor-pointer"
+            onClick={() => setShowHouseSheet(true)}
+            className="hover:text-[#111111] transition cursor-pointer"
           >
-            <SlidersHorizontal className="w-3.5 h-3.5" /> Adjust
+            Your house ({selectableOldItems.length})
           </button>
+          <div className="relative">
+            <button
+              onClick={() => setShowAdjust((v) => !v)}
+              className="hover:text-[#111111] inline-flex items-center gap-1.5 transition cursor-pointer"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" /> Adjust
+            </button>
 
-          {showAdjust && (
-            <div className="absolute bottom-8 left-1/2 -translate-x-1/2 w-[280px] rounded-2xl bg-[#FAFAF7] border border-[#E4E2DD] shadow-[0_12px_36px_rgba(0,0,0,0.09)] p-4 space-y-3.5 text-left">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] uppercase tracking-[0.08em] font-semibold text-[#6B6B6B]">
-                  Fit
-                </span>
-                <div className="flex bg-[#F1F0EC] p-0.5 rounded-full">
-                  {FIT_PRESETS.map((f) => {
-                    const active = Math.abs(params.clearanceMm - f.clearanceMm) < 0.06;
-                    return (
+            {showAdjust && (
+              <div className="absolute bottom-8 left-1/2 -translate-x-1/2 w-[280px] rounded-2xl bg-[#FAFAF7] border border-[#E4E2DD] shadow-[0_12px_36px_rgba(0,0,0,0.09)] p-4 space-y-3.5 text-left">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] uppercase tracking-[0.08em] font-semibold text-[#6B6B6B]">
+                    Fit
+                  </span>
+                  <div className="flex bg-[#F1F0EC] p-0.5 rounded-full">
+                    {FIT_PRESETS.map((f) => {
+                      const active = Math.abs(params.clearanceMm - f.clearanceMm) < 0.06;
+                      return (
+                        <button
+                          key={f.id}
+                          onClick={() => setParams((p) => ({ ...p, clearanceMm: f.clearanceMm }))}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition cursor-pointer ${
+                            active ? "bg-white text-[#111111] shadow-2xs" : "text-[#6B6B6B]"
+                          }`}
+                        >
+                          {f.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] uppercase tracking-[0.08em] font-semibold text-[#6B6B6B]">
+                    Color
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {PLA_SWATCHES.map((s) => (
                       <button
-                        key={f.id}
-                        onClick={() => setParams((p) => ({ ...p, clearanceMm: f.clearanceMm }))}
+                        key={s.hex}
+                        onClick={() => setParams((p) => ({ ...p, filamentColor: s.hex }))}
+                        title={s.name}
+                        className={`w-5 h-5 rounded-full cursor-pointer transition ${
+                          params.filamentColor.toLowerCase() === s.hex.toLowerCase()
+                            ? "ring-2 ring-offset-2 ring-[#111111]"
+                            : ""
+                        }`}
+                        style={{ backgroundColor: s.hex }}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] uppercase tracking-[0.08em] font-semibold text-[#6B6B6B]">
+                    View
+                  </span>
+                  <div className="flex bg-[#F1F0EC] p-0.5 rounded-full">
+                    {[
+                      { label: "Assembled", val: 0 },
+                      { label: "Exploded", val: 0.72 },
+                    ].map((v) => (
+                      <button
+                        key={v.label}
+                        onClick={() => setExplode(v.val)}
                         className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition cursor-pointer ${
-                          active ? "bg-white text-[#111111] shadow-2xs" : "text-[#6B6B6B]"
+                          (v.val === 0 ? explode < 0.2 : explode >= 0.2)
+                            ? "bg-white text-[#111111] shadow-2xs"
+                            : "text-[#6B6B6B]"
                         }`}
                       >
-                        {f.label}
+                        {v.label}
                       </button>
-                    );
-                  })}
+                    ))}
+                  </div>
                 </div>
               </div>
-
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] uppercase tracking-[0.08em] font-semibold text-[#6B6B6B]">
-                  Color
-                </span>
-                <div className="flex items-center gap-2">
-                  {PLA_SWATCHES.map((s) => (
-                    <button
-                      key={s.hex}
-                      onClick={() => setParams((p) => ({ ...p, filamentColor: s.hex }))}
-                      title={s.name}
-                      className={`w-5 h-5 rounded-full cursor-pointer transition ${
-                        params.filamentColor.toLowerCase() === s.hex.toLowerCase()
-                          ? "ring-2 ring-offset-2 ring-[#111111]"
-                          : ""
-                      }`}
-                      style={{ backgroundColor: s.hex }}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] uppercase tracking-[0.08em] font-semibold text-[#6B6B6B]">
-                  View
-                </span>
-                <div className="flex bg-[#F1F0EC] p-0.5 rounded-full">
-                  {[
-                    { label: "Assembled", val: 0 },
-                    { label: "Exploded", val: 0.72 },
-                  ].map((v) => (
-                    <button
-                      key={v.label}
-                      onClick={() => setExplode(v.val)}
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition cursor-pointer ${
-                        (v.val === 0 ? explode < 0.2 : explode >= 0.2)
-                          ? "bg-white text-[#111111] shadow-2xs"
-                          : "text-[#6B6B6B]"
-                      }`}
-                    >
-                      {v.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
-
-      {/* 4. QUIET BOTTOM-LEFT "Your house (N)" LINK & BOTTOM-RIGHT "Share" */}
-      <button
-        onClick={() => setShowHouseSheet(true)}
-        className="absolute bottom-6 left-7 z-20 text-[13px] font-medium text-[#6B6B6B] hover:text-[#111111] transition cursor-pointer"
-      >
-        Your house ({selectableOldItems.length})
-      </button>
-
-      <button
-        onClick={handleShare}
-        className="absolute bottom-6 right-7 z-20 text-[13px] font-medium text-[#6B6B6B] hover:text-[#111111] transition cursor-pointer"
-      >
-        {copiedShare ? "Link copied ✓" : "Share"}
-      </button>
 
       {/* 360px SLIDE-OVER HOUSE SHEET (Closes on Esc) */}
       {showHouseSheet && (
