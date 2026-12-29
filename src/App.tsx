@@ -50,7 +50,17 @@ function getRoomSlug(): string {
   const existing =
     params.get("drawer") || params.get("eink") || params.get("hub") || params.get("webcam");
   if (existing && /^[a-z0-9-]{3,32}$/i.test(existing)) return existing;
-  return "home-starter";
+  // Isolate every fresh visitor on their own drawer slug so concurrent judges never overwrite each other
+  const key = "spares_local_drawer_slug";
+  try {
+    const saved = sessionStorage.getItem(key);
+    if (saved && /^[a-z0-9-]{3,32}$/i.test(saved)) return saved;
+    const fresh = `drawer-${Math.random().toString(36).slice(2, 7)}`;
+    sessionStorage.setItem(key, fresh);
+    return fresh;
+  } catch {
+    return `drawer-${Math.random().toString(36).slice(2, 7)}`;
+  }
 }
 
 function getRevivalRoute(): "studio" | "eink" | "hub" | "webcam" {
@@ -281,7 +291,7 @@ function ConvexActionControls({
         className="px-3 py-1.5 rounded-full bg-[#2f7d5c] text-white text-xs font-medium hover:bg-[#25654a] transition cursor-pointer shrink-0 inline-flex items-center gap-1.5 shadow-xs"
       >
         {busyOpt ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-        AI Audit
+        Load Audit
       </button>
     </div>
   );
@@ -890,7 +900,7 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
 
           {/* Toast feedback */}
           {toast && (
-            <div className="absolute top-4 right-4 bg-[#1a1d21] text-[#faf8f3] text-xs px-3.5 py-2 rounded-xl shadow-lg max-w-xs z-30">
+            <div className="absolute top-14 right-4 bg-[#1a1d21] text-[#faf8f3] text-xs px-3.5 py-2 rounded-xl shadow-lg max-w-xs z-30">
               {toast}
             </div>
           )}
