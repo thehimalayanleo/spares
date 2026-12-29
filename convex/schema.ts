@@ -1,0 +1,23 @@
+import { defineSchema, defineTable } from "convex/server";
+import { v } from "convex/values";
+
+export default defineSchema({
+  drawers: defineTable({
+    slug: v.string(),
+    title: v.string(),
+    inventoryIds: v.array(v.string()),
+    customItemsJson: v.string(),
+    selectedBuildId: v.string(),
+    paramsJson: v.string(),
+    einkTasksJson: v.optional(v.string()),
+    updatedAt: v.number(),
+  }).index("by_slug", ["slug"]),
+
+  presence: defineTable({
+    slug: v.string(),
+    clientId: v.string(),
+    lastSeen: v.number(),
+  })
+    .index("by_slug", ["slug"])
+    .index("by_slug_client", ["slug", "clientId"]),
+});
