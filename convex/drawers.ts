@@ -122,6 +122,23 @@ export const ensureDefaultDrawer = mutation({
   },
 });
 
+const VISITOR_IDENTITIES = [
+  { name: "Cedar", color: "#d96b43" },
+  { name: "Cobalt", color: "#3b6fd8" },
+  { name: "Sage", color: "#2f7d5c" },
+  { name: "Ochre", color: "#c2852b" },
+  { name: "Indigo", color: "#5b5bd6" },
+  { name: "Slate", color: "#475569" },
+];
+
+function identityForClient(clientId: string) {
+  let hash = 0;
+  for (let i = 0; i < clientId.length; i++) {
+    hash = (hash * 31 + clientId.charCodeAt(i)) >>> 0;
+  }
+  return VISITOR_IDENTITIES[hash % VISITOR_IDENTITIES.length];
+}
+
 export const heartbeatPresence = mutation({
   args: {
     slug: v.string(),
@@ -135,12 +152,19 @@ export const heartbeatPresence = mutation({
       )
       .unique();
     const now = Date.now();
+    const idMeta = identityForClient(args.clientId);
     if (existing) {
-      await ctx.db.patch(existing._id, { lastSeen: now });
+      await ctx.db.patch(existing._id, {
+        lastSeen: now,
+        displayName: idMeta.name,
+        colorHex: idMeta.color,
+      });
     } else {
       await ctx.db.insert("presence", {
         slug: args.slug,
         clientId: args.clientId,
+        displayName: idMeta.name,
+        colorHex: idMeta.color,
         lastSeen: now,
       });
     }
@@ -156,5 +180,26 @@ export const getActivePresenceCount = query({
       .withIndex("by_slug", (q) => q.eq("slug", args.slug))
       .collect();
     return rows.filter((r) => r.lastSeen >= cutoff).length;
+  },
+});
+
+export const getActiveVisitors = query({
+  args: { slug: v.string() },
+  handler: async (ctx, args) => {
+    const cutoff = Date.now() - 25_000;
+    const rows = await ctx.db
+      .query("presence")
+      .withIndex("by_slug", (q) => q.eq("slug", args.slug))
+      .collect();
+    return rows
+      .filter((r) => r.lastSeen >= cutoff)
+      .map((r) => {
+        const fallback = identityForClient(r.clientId);
+        return {
+          clientId: r.clientId,
+          name: r.displayName ?? fallback.name,
+          color: r.colorHex ?? fallback.color,
+        };
+      });
   },
 });

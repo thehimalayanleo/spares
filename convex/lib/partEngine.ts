@@ -337,6 +337,126 @@ export function generateBuildOptions(
     });
   }
 
+  if (has("old-switch") && has("desk-edge")) {
+    options.push({
+      id: "switch-desk-dock",
+      title: "Angled Desk-Edge Handheld Dock",
+      tagline: "Clamp an idle Switch to your desk edge with open USB-C charging and airflow.",
+      oldItemId: "old-switch",
+      mountItemId: "desk-edge",
+      connectorStyle: "desk_stand_clamp",
+      replacesProduct: "Adjustable Handheld Dock ($69)",
+      moneySavedUsd: 69,
+      extraPurchaseUsd: 0,
+      extraPurchaseNote: "$0 new purchases",
+      co2SavedKg: 1.9,
+      ewasteGrams: 297,
+      defaultParams: {
+        clearanceMm: 0.4,
+        wallMm: 3.4,
+        surfaceThicknessMm: 28,
+        tiltDeg: 14,
+        cableSlot: true,
+        filamentColor: "#3b6fd8",
+      },
+      revivalSteps: [
+        "Export the full-width handheld desk clamp .STL (0 supports, 25% gyroid infill).",
+        "Slide your Switch into the soft-clearance cradle and plug USB-C through the bottom slot.",
+        "Use as a clean desk-edge gaming display or bedside clock without buying a third-party dock.",
+      ],
+    });
+  }
+
+  if (has("mini-speaker") && has("skadis-pegboard")) {
+    options.push({
+      id: "mini-skadis-shelf",
+      title: "Floating Skadis Smart Speaker Mount",
+      tagline: "Lift your spare Echo Dot or HomePod Mini off the counter onto your IKEA Skadis wall.",
+      oldItemId: "mini-speaker",
+      mountItemId: "skadis-pegboard",
+      connectorStyle: "skadis_hook_dock",
+      replacesProduct: "Wall Speaker Bracket ($35)",
+      moneySavedUsd: 35,
+      extraPurchaseUsd: 0,
+      extraPurchaseNote: "$0 new purchases",
+      co2SavedKg: 0.7,
+      ewasteGrams: 300,
+      defaultParams: {
+        clearanceMm: 0.4,
+        wallMm: 3.2,
+        surfaceThicknessMm: 5,
+        tiltDeg: 0,
+        cableSlot: true,
+        filamentColor: "#3d8b6c",
+      },
+      revivalSteps: [
+        "Export the dual-hook Skadis cradle .STL (40mm pitch, prints flat with 0 supports).",
+        "Snap both L-hooks into your Skadis pegboard.",
+        "Seat your mini speaker inside and route the power cord cleanly behind the board.",
+      ],
+    });
+  }
+
+  if (has("power-bank") && has("bike-handlebar")) {
+    options.push({
+      id: "powerbank-bike-clip",
+      title: "Clip-On Bike / Rail Battery Pack",
+      tagline: "Mount a spare 10,000mAh power bank to your bike handlebar to power lights or GPS.",
+      oldItemId: "power-bank",
+      mountItemId: "bike-handlebar",
+      connectorStyle: "bar_saddle_clamp",
+      replacesProduct: "Bike Frame Battery Cage ($42)",
+      moneySavedUsd: 42,
+      extraPurchaseUsd: 0,
+      extraPurchaseNote: "$0 new purchases",
+      co2SavedKg: 0.6,
+      ewasteGrams: 212,
+      defaultParams: {
+        clearanceMm: 0.4,
+        wallMm: 3.4,
+        surfaceThicknessMm: 31.8,
+        tiltDeg: 0,
+        cableSlot: true,
+        filamentColor: "#30353d",
+      },
+      revivalSteps: [
+        "Export the handlebar battery cradle .STL (PETG recommended for outdoor rides).",
+        "Snap around your 31.8mm handlebar and slide your power bank into the retention cheeks.",
+        "Plug in your phone or bike light directly from the exposed side USB port.",
+      ],
+    });
+  }
+
+  if (has("earbuds-case") && has("monitor-bezel")) {
+    options.push({
+      id: "earbuds-monitor-cradle",
+      title: "Monitor-Edge Earbuds Charging Dock",
+      tagline: "Keep your AirPods or earbuds clipped right beside your screen so they never vanish.",
+      oldItemId: "earbuds-case",
+      mountItemId: "monitor-bezel",
+      connectorStyle: "monitor_clip",
+      replacesProduct: "Desk Earbud Stand ($29)",
+      moneySavedUsd: 29,
+      extraPurchaseUsd: 0,
+      extraPurchaseNote: "$0 new purchases",
+      co2SavedKg: 0.2,
+      ewasteGrams: 50,
+      defaultParams: {
+        clearanceMm: 0.3,
+        wallMm: 2.8,
+        surfaceThicknessMm: 18,
+        tiltDeg: 6,
+        cableSlot: true,
+        filamentColor: "#d96b43",
+      },
+      revivalSteps: [
+        "Export the compact monitor-bezel cradle .STL (prints fast in PLA with 0 supports).",
+        "Hook over your monitor top or side bezel.",
+        "Drop your earbuds case in and thread your charging cable through the bottom slot.",
+      ],
+    });
+  }
+
   // Dynamic universal builder for any custom / Firecrawl-imported old item!
   const mountId =
     inventoryIds.find((id) =>

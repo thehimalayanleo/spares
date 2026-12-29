@@ -16,6 +16,8 @@ export default defineSchema({
   presence: defineTable({
     slug: v.string(),
     clientId: v.string(),
+    displayName: v.optional(v.string()),
+    colorHex: v.optional(v.string()),
     lastSeen: v.number(),
   })
     .index("by_slug", ["slug"])
