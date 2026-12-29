@@ -505,35 +505,56 @@ export function buildConnectorMesh(
 
     // Thick gusset bridge joining collar + base cleanly to the Skadis backplate
     addBox(cradle, 0.34, strutH + wall, wall * 2.2, 0, baseY / 2, -(jarR + wall * 1.2));
-  } else {
-    // Back support plate
-    addBox(cradle, cradleW, cradleH, wall, 0, 0, -(innerD / 2 + wall / 2));
+  } else if (oldItem.shape === "puck_charger") {
+    // True circular friction-fit pocket ring for MagSafe puck & round Smart Mini speakers!
+    const puckR = (oldItem.widthMm / 2 + params.clearanceMm) * MM;
+    const pocketD = innerD + wall;
+    const outerRing = new THREE.Mesh(
+      new THREE.TorusGeometry(puckR + wall * 0.55, wall * 0.85, 16, 40),
+      plaMat
+    );
+    outerRing.castShadow = true;
+    cradle.add(outerRing);
 
-    // Optional personalized embossed tactile badge on the rear of the cradle
-    if (params.embossText && params.embossText.trim().length > 0 && typeof document !== "undefined") {
-      const stampCanvas = document.createElement("canvas");
-      stampCanvas.width = 256;
-      stampCanvas.height = 64;
-      const sctx = stampCanvas.getContext("2d");
-      if (sctx) {
-        sctx.fillStyle = printable ? params.filamentColor : "#dc2626";
-        sctx.fillRect(0, 0, 256, 64);
-        sctx.fillStyle = "#faf8f3";
-        sctx.font = "bold 28px monospace";
-        sctx.textAlign = "center";
-        sctx.textBaseline = "middle";
-        sctx.fillText(params.embossText.trim().toUpperCase().slice(0, 12), 128, 34);
-        const stampTex = new THREE.CanvasTexture(stampCanvas);
-        stampTex.colorSpace = THREE.SRGBColorSpace;
-        const badgeW = Math.min(cradleW * 0.62, 0.72);
-        const badge = new THREE.Mesh(
-          new THREE.BoxGeometry(badgeW, 0.14, 0.014),
-          new THREE.MeshStandardMaterial({ map: stampTex, roughness: 0.45 })
-        );
-        badge.position.set(0, cradleH * 0.14, -(innerD / 2 + wall + 0.008));
-        badge.rotation.y = Math.PI;
-        cradle.add(badge);
-      }
+    // Solid circular rear backplate with cable pass-through notch
+    const rearDisc = new THREE.Mesh(
+      new THREE.CylinderGeometry(puckR + wall, puckR + wall, wall, 36),
+      plaMat
+    );
+    rearDisc.rotation.x = Math.PI / 2;
+    rearDisc.position.set(0, 0, -(pocketD / 2));
+    rearDisc.castShadow = true;
+    cradle.add(rearDisc);
+  } else if (oldItem.shape === "cylinder_speaker") {
+    // True curved half-cylinder saddle cradle for cylindrical Bluetooth speakers!
+    const cylR = (oldItem.heightMm / 2 + params.clearanceMm) * MM;
+    const saddleW = Math.min(w * 0.72, 1.35);
+    const arc = new THREE.Mesh(
+      new THREE.CylinderGeometry(cylR + wall, cylR + wall, saddleW, 32, 1, false, Math.PI * 0.18, Math.PI * 0.64),
+      plaMat
+    );
+    arc.rotation.z = Math.PI / 2;
+    arc.rotation.x = Math.PI;
+    arc.castShadow = true;
+    cradle.add(arc);
+
+    // Dual end-stop retention rings so the cylinder speaker cannot slide sideways
+    for (const sx of [-1, 1]) {
+      const stop = new THREE.Mesh(
+        new THREE.TorusGeometry(cylR + wall * 0.4, wall * 0.55, 12, 28, Math.PI * 0.85),
+        plaMat
+      );
+      stop.rotation.y = Math.PI / 2;
+      stop.rotation.z = Math.PI * 1.08;
+      stop.position.set(sx * (saddleW / 2), 0, 0);
+      stop.castShadow = true;
+      cradle.add(stop);
+    }
+  } else {
+    // Back support plate + real 3D raised structural reinforcement ribs (exports cleanly in STL!)
+    addBox(cradle, cradleW, cradleH, wall, 0, 0, -(innerD / 2 + wall / 2));
+    for (const rx of [-cradleW * 0.25, 0, cradleW * 0.25]) {
+      addBox(cradle, wall * 0.8, cradleH * 0.72, wall * 0.7, rx, 0, -(innerD / 2 + wall * 1.1));
     }
 
     // Bottom shelf (split into 2 rails if cableSlot is ON so USB-C passes cleanly!)
@@ -687,11 +708,12 @@ export const SparesScene3D = forwardRef<SparesSceneHandle, SparesSceneProps>(
         if (!connectorRef.current) return;
         const exporter = new STLExporter();
         const clone = connectorRef.current.clone(true);
-        // Scale from scene units (1 = 100mm) back to exact 1:1 millimeters & drop flat onto z=0 print bed
+        // Scale from scene units (1 = 100mm) to exact 1:1 millimeters, convert Three.js Y-up -> Slicer Z-up, and sit flat at Z = 0
         clone.scale.set(100, 100, 100);
+        clone.rotation.x = Math.PI / 2;
         clone.updateMatrixWorld(true);
         const box = new THREE.Box3().setFromObject(clone);
-        clone.position.y -= box.min.y;
+        clone.position.z -= box.min.z;
         clone.updateMatrixWorld(true);
 
         const stlString = exporter.parse(clone, { binary: false });

@@ -96,6 +96,38 @@ export const saveEinkTasks = mutation({
   },
 });
 
+export const saveHubTasks = mutation({
+  args: {
+    slug: v.string(),
+    hubTasksJson: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const existing = await ctx.db
+      .query("drawers")
+      .withIndex("by_slug", (q) => q.eq("slug", args.slug))
+      .unique();
+    if (!existing) {
+      const options = generateBuildOptions(DEFAULT_INVENTORY_IDS);
+      const first = options[0];
+      return await ctx.db.insert("drawers", {
+        slug: args.slug,
+        title: "My House Drawer",
+        inventoryIds: DEFAULT_INVENTORY_IDS,
+        customItemsJson: "[]",
+        selectedBuildId: first?.id ?? "kindle-desk-eink",
+        paramsJson: JSON.stringify(first?.defaultParams ?? {}),
+        hubTasksJson: args.hubTasksJson,
+        updatedAt: Date.now(),
+      });
+    }
+    await ctx.db.patch(existing._id, {
+      hubTasksJson: args.hubTasksJson,
+      updatedAt: Date.now(),
+    });
+    return existing._id;
+  },
+});
+
 export const ensureDefaultDrawer = mutation({
   args: { slug: v.string() },
   handler: async (ctx, args) => {

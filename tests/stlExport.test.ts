@@ -14,21 +14,22 @@ describe("Spares 1:1 mm STL geometry exporter", () => {
       const oldItem = HOUSEHOLD_CATALOG.find((i) => i.id === build.oldItemId)!;
       const group = buildConnectorMesh(oldItem, build.connectorStyle, build.defaultParams, true);
       group.scale.set(100, 100, 100);
+      group.rotation.x = Math.PI / 2;
       group.updateMatrixWorld(true);
 
       const box = new THREE.Box3().setFromObject(group);
-      group.position.y -= box.min.y;
+      group.position.z -= box.min.z;
       group.updateMatrixWorld(true);
 
       const flatBox = new THREE.Box3().setFromObject(group);
       const size = new THREE.Vector3();
       flatBox.getSize(size);
 
-      expect(Math.abs(flatBox.min.y)).toBeLessThan(0.01);
+      expect(Math.abs(flatBox.min.z)).toBeLessThan(0.01);
       expect(size.x).toBeGreaterThan(40);
       expect(size.x).toBeLessThan(220);
-      expect(size.y).toBeGreaterThan(20);
-      expect(size.z).toBeGreaterThan(10);
+      expect(size.y).toBeGreaterThan(10);
+      expect(size.z).toBeGreaterThan(20);
 
       const stl = exporter.parse(group, { binary: false });
       expect(stl.startsWith("solid")).toBe(true);

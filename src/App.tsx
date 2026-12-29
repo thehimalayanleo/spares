@@ -1133,18 +1133,6 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
               />
             </label>
 
-            <label className="block space-y-1 pt-0.5">
-              <span className="text-[11px] text-[#6e685d]">Personalize Backplate Stamp (optional)</span>
-              <input
-                value={params.embossText ?? ""}
-                onChange={(e) =>
-                  setParams((p) => ({ ...p, embossText: e.target.value.slice(0, 12) }))
-                }
-                placeholder="e.g. SPARES or your name"
-                className="w-full rounded-lg bg-white border border-[#dcd6c9] px-2.5 py-1.5 text-xs font-mono text-[#1a1d21] placeholder:text-[#9c9588] focus:outline-none focus:border-[#d96b43]"
-              />
-            </label>
-
             <button
               onClick={() => {
                 sceneRef.current?.exportStl(`spares-${activeBuild?.id ?? "connector"}.stl`);
@@ -1196,6 +1184,29 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
                 >
                   <Monitor className="w-3.5 h-3.5" /> Open Live Webcam &amp; Ring-Light (?webcam)
                 </button>
+              )}
+              {(activeBuild.hasEinkDashboard ||
+                activeBuild.hasHomeHub ||
+                activeBuild.hasWebcamGuide) && (
+                <div className="mt-2.5 p-2.5 rounded-xl bg-white border border-[#e3ded4] flex items-center gap-3">
+                  <img
+                    src={`https://api.qrserver.com/v1/create-qr-code/?size=96x96&bgcolor=faf8f3&color=1a1d21&data=${encodeURIComponent(
+                      `${window.location.origin}${window.location.pathname}?${
+                        activeBuild.hasEinkDashboard
+                          ? "eink"
+                          : activeBuild.hasHomeHub
+                          ? "hub"
+                          : "webcam"
+                      }=${slug}`
+                    )}`}
+                    alt="Scan on spare device"
+                    className="w-14 h-14 rounded-md border border-[#e3ded4] shrink-0"
+                  />
+                  <div className="text-[11px] leading-snug text-[#575249]">
+                    <div className="font-bold text-[#1a1d21]">Scan on your old device</div>
+                    <div>Opens the live Convex-synced revival app directly on your Kindle, iPad, or phone.</div>
+                  </div>
+                </div>
               )}
             </div>
           )}

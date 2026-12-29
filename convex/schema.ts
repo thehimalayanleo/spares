@@ -10,6 +10,7 @@ export default defineSchema({
     selectedBuildId: v.string(),
     paramsJson: v.string(),
     einkTasksJson: v.optional(v.string()),
+    hubTasksJson: v.optional(v.string()),
     updatedAt: v.number(),
   }).index("by_slug", ["slug"]),
 

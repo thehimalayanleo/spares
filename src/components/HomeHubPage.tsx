@@ -37,15 +37,15 @@ function HubConvexSync({
 }) {
   const remote = useQuery(api.drawers.getDrawer, { slug });
   useEffect(() => {
-    if (remote?.einkTasksJson) {
+    if (remote?.hubTasksJson) {
       try {
-        const parsed = JSON.parse(remote.einkTasksJson) as EinkTask[];
+        const parsed = JSON.parse(remote.hubTasksJson) as EinkTask[];
         if (Array.isArray(parsed)) onSync(parsed);
       } catch {
         // Ignore malformed JSON
       }
     }
-  }, [remote?.einkTasksJson, onSync]);
+  }, [remote?.hubTasksJson, onSync]);
   return null;
 }
 
@@ -58,12 +58,12 @@ function HubTaskList({
   tasks: EinkTask[];
   setTasks: (t: EinkTask[]) => void;
 }) {
-  const saveTasks = useMutation(api.drawers.saveEinkTasks);
+  const saveTasks = useMutation(api.drawers.saveHubTasks);
   const [draft, setDraft] = useState("");
 
   const persist = (next: EinkTask[]) => {
     setTasks(next);
-    void saveTasks({ slug, einkTasksJson: JSON.stringify(next) });
+    void saveTasks({ slug, hubTasksJson: JSON.stringify(next) });
   };
 
   return (
@@ -142,19 +142,31 @@ export function HomeHubPage({
   }, [running]);
 
   useEffect(() => {
-    fetch(
-      "https://api.open-meteo.com/v1/forecast?latitude=37.7749&longitude=-122.4194&current=temperature_2m,weather_code&temperature_unit=fahrenheit"
-    )
-      .then((r) => r.json())
-      .then((d: { current?: { temperature_2m?: number; weather_code?: number } }) => {
-        if (typeof d.current?.temperature_2m === "number") {
-          setWeather({
-            tempF: Math.round(d.current.temperature_2m),
-            desc: weatherLabel(d.current.weather_code ?? 0),
-          });
-        }
-      })
-      .catch(() => {});
+    const fetchWeather = (lat: number, lon: number) => {
+      fetch(
+        `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code&temperature_unit=fahrenheit`
+      )
+        .then((r) => r.json())
+        .then((d: { current?: { temperature_2m?: number; weather_code?: number } }) => {
+          if (typeof d.current?.temperature_2m === "number") {
+            setWeather({
+              tempF: Math.round(d.current.temperature_2m),
+              desc: weatherLabel(d.current.weather_code ?? 0),
+            });
+          }
+        })
+        .catch(() => {});
+    };
+
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => fetchWeather(pos.coords.latitude, pos.coords.longitude),
+        () => fetchWeather(37.7749, -122.4194),
+        { timeout: 3000 }
+      );
+    } else {
+      fetchWeather(37.7749, -122.4194);
+    }
   }, []);
 
   const mm = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
