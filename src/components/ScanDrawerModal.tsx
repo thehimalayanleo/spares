@@ -1,9 +1,28 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useAction } from "convex/react";
 import { ArrowRight, Camera, Loader2, Sparkles, X } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import type { AiPhotoIdea } from "../../convex/actions";
 import { HOUSEHOLD_CATALOG, type HouseholdItem } from "../../convex/lib/inventory";
+
+let cachedMobilenetPromise: Promise<{
+  classify: (
+    img: HTMLImageElement,
+    topk?: number
+  ) => Promise<Array<{ className: string; probability: number }>>;
+}> | null = null;
+
+async function getOnDeviceVisionModel() {
+  if (!cachedMobilenetPromise) {
+    cachedMobilenetPromise = (async () => {
+      const tf = await import("@tensorflow/tfjs");
+      await tf.ready();
+      const mobilenet = await import("@tensorflow-models/mobilenet");
+      return await mobilenet.load({ version: 2, alpha: 0.5 });
+    })();
+  }
+  return cachedMobilenetPromise;
+}
 
 interface ScanDrawerModalProps {
   hasConvex: boolean;
@@ -86,12 +105,15 @@ function PhotoAiAnalyzer({
   onClose: () => void;
 }) {
   const analyzePhoto = useAction(api.actions.analyzeDrawerPhoto);
+  const generateFromDetections = useAction(api.actions.generateIdeasFromDetections);
+  const imgRef = useRef<HTMLImageElement>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [base64Payload, setBase64Payload] = useState<{ base64: string; mimeType: string } | null>(
     null
   );
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [statusText, setStatusText] = useState("Thinking...");
   const [result, setResult] = useState<{
     mode: string;
     model?: string;
@@ -118,13 +140,36 @@ function PhotoAiAnalyzer({
     if (!base64Payload || busy) return;
     setBusy(true);
     setError(null);
+    setStatusText("Analyzing photo...");
     try {
-      const res = await analyzePhoto({
+      // 1. Try cloud Vision AI if a server key is configured in Convex env
+      const cloudRes = await analyzePhoto({
         imageBase64: base64Payload.base64,
         mimeType: base64Payload.mimeType,
         userNote: note.trim() || undefined,
       });
-      setResult(res);
+
+      if (cloudRes.mode !== "needs_key" && cloudRes.ideas.length > 0) {
+        setResult(cloudRes);
+        return;
+      }
+
+      // 2. Zero-key real Vision AI: run MobileNet v2 neural net on-device -> Convex backend idea generator!
+      setStatusText("Running on-device Vision AI...");
+      const model = await getOnDeviceVisionModel();
+      const imgEl = imgRef.current;
+      if (!imgEl) throw new Error("Image preview not ready");
+      const preds = await model.classify(imgEl, 5);
+
+      setStatusText("Generating build ideas...");
+      const localAiRes = await generateFromDetections({
+        detections: preds.map((p) => ({
+          label: p.className,
+          confidence: p.probability,
+        })),
+        userNote: note.trim() || undefined,
+      });
+      setResult(localAiRes);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Vision AI request failed");
     } finally {
@@ -144,8 +189,10 @@ function PhotoAiAnalyzer({
         />
         {previewUrl ? (
           <img
+            ref={imgRef}
             src={previewUrl}
             alt="Uploaded items"
+            crossOrigin="anonymous"
             className="max-h-48 mx-auto rounded-xl object-contain"
           />
         ) : (
@@ -155,7 +202,7 @@ function PhotoAiAnalyzer({
               Drop or snap a photo of your stuff
             </div>
             <div className="text-[12px] text-[#6B6B6B]">
-              Backend Vision AI identifies what you have and suggests 3–5 custom builds
+              Real Vision AI identifies what&apos;s in your photo and generates 3–5 custom builds — zero API key needed
             </div>
           </div>
         )}
@@ -175,7 +222,7 @@ function PhotoAiAnalyzer({
             className="px-5 py-2 rounded-full bg-[#111111] hover:bg-[#2a2a2a] text-[#FAFAF7] text-[13px] font-semibold inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50 shrink-0"
           >
             {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-[#FF5A1F]" />}
-            {busy ? "Thinking..." : "Get AI Ideas"}
+            {busy ? statusText : "Get AI Ideas"}
           </button>
         </div>
       )}

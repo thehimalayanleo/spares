@@ -644,3 +644,301 @@ function safeParseAiIdeas(
     return null;
   }
 }
+
+/**
+ * Zero-key Vision AI backend idea synthesizer:
+ * Receives real on-device MobileNet v2 image classification labels + confidence scores
+ * and synthesizes 3-5 tailored $0-purchase 3D-printable build ideas.
+ */
+export const generateIdeasFromDetections = action({
+  args: {
+    detections: v.array(
+      v.object({
+        label: v.string(),
+        confidence: v.number(),
+      })
+    ),
+    userNote: v.optional(v.string()),
+  },
+  handler: async (_ctx, args): Promise<{
+    mode: "mobilenet";
+    model: string;
+    detectedSummary: string;
+    ideas: AiPhotoIdea[];
+  }> => {
+    const top = args.detections.slice(0, 5);
+    const joined = `${top.map((d) => d.label).join(" ")} ${args.userNote ?? ""}`.toLowerCase();
+    const preferredMount: AiPhotoIdea["mountItemId"] = joined.includes("bike") || joined.includes("handlebar")
+      ? "bike-handlebar"
+      : joined.includes("wall") || joined.includes("kitchen") || joined.includes("skadis")
+      ? "skadis-pegboard"
+      : joined.includes("monitor") || joined.includes("screen") || joined.includes("webcam")
+      ? "monitor-bezel"
+      : "desk-edge";
+
+    const ideas: AiPhotoIdea[] = [];
+    const seen = new Set<string>();
+    const pushUnique = (idea: AiPhotoIdea) => {
+      if (seen.has(idea.title)) return;
+      seen.add(idea.title);
+      ideas.push(idea);
+    };
+
+    // Match real MobileNet v2 ImageNet classes to exact manufacturer specs + creative upcycles
+    if (/cellular|telephone|ipod|phone|hand-held|remote/.test(joined)) {
+      pushUnique({
+        title: "4K Studio Continuity Webcam",
+        tagline: "Clip your spare phone onto your monitor top bezel for crisp 4K video calls.",
+        oldItemName: "Spare Smartphone",
+        matchedCatalogId: "old-iphone",
+        widthMm: 71.5,
+        heightMm: 146.7,
+        depthMm: 7.4,
+        weightG: 164,
+        mountItemId: "monitor-bezel",
+        connectorStyle: "monitor_clip",
+        replacesProduct: "4K Studio Webcam ($199)",
+        moneySavedUsd: 199,
+        revivalSteps: [
+          "Export the 1:1 mm monitor bezel clip .STL and print in PLA (0 supports).",
+          "Hook over your display and drop your phone in with the rear lens facing you.",
+          "Launch the built-in Studio Ring-Light (?webcam) or Continuity Camera.",
+        ],
+      });
+      pushUnique({
+        title: "Bedside StandBy Clock Dock",
+        tagline: "Clamp your spare phone to your desk or nightstand edge as an always-on clock.",
+        oldItemName: "Spare Smartphone",
+        matchedCatalogId: "old-iphone",
+        widthMm: 71.5,
+        heightMm: 146.7,
+        depthMm: 7.4,
+        weightG: 164,
+        mountItemId: "desk-edge",
+        connectorStyle: "desk_stand_clamp",
+        replacesProduct: "MagSafe StandBy Dock ($79)",
+        moneySavedUsd: 79,
+        revivalSteps: [
+          "Export the angled desk-edge clamp .STL with bottom USB-C cable relief.",
+          "Slide your phone into the cradle and route your existing charger.",
+          "Open Spares E-Ink or StandBy mode for a distraction-free desk clock.",
+        ],
+      });
+    }
+
+    if (/book|notebook|screen|monitor|tablet|laptop|pad|kindle|binder/.test(joined)) {
+      pushUnique({
+        title: "Zero-Glare E-Ink Desk Dashboard",
+        tagline: "Turn your spare reader or tablet into an always-on weather & focus display.",
+        oldItemName: "Old Kindle / Reader",
+        matchedCatalogId: "kindle-paperwhite",
+        widthMm: 116,
+        heightMm: 167,
+        depthMm: 8.2,
+        weightG: 182,
+        mountItemId: "desk-edge",
+        connectorStyle: "desk_stand_clamp",
+        replacesProduct: "TRMNL E-Ink Display ($249)",
+        moneySavedUsd: 249,
+        revivalSteps: [
+          "Export the angled desk clamp .STL and slice in PLA (0 supports).",
+          "Slide your device into the full-width cradle with USB-C routed underneath.",
+          "Open the live ?eink= dashboard synced via Convex.",
+        ],
+      });
+      pushUnique({
+        title: "Kitchen & Recipe Wall Hub",
+        tagline: "Hang your spare tablet on IKEA Skadis for live kitchen timers and grocery lists.",
+        oldItemName: "Old iPad / Tablet",
+        matchedCatalogId: "old-ipad-mini",
+        widthMm: 134.8,
+        heightMm: 203.2,
+        depthMm: 6.1,
+        weightG: 300,
+        mountItemId: "skadis-pegboard",
+        connectorStyle: "skadis_hook_dock",
+        replacesProduct: "Wall Smart Display ($229)",
+        moneySavedUsd: 229,
+        revivalSteps: [
+          "Export the dual-hook Skadis cradle .STL (40mm slot pitch).",
+          "Snap onto your pegboard near a wall outlet.",
+          "Open the built-in ?hub= Kitchen Timer & live Convex list.",
+        ],
+      });
+    }
+
+    if (/jar|mug|cup|bottle|glass|vase|pitcher|can|pot|beaker/.test(joined)) {
+      pushUnique({
+        title: "Hanging Wall Herb Planter",
+        tagline: "Turn your glass jar or cup into a modular IKEA Skadis herb pot or pen caddy.",
+        oldItemName: "Glass Jar / Cup",
+        matchedCatalogId: "mason-jar",
+        widthMm: 80,
+        heightMm: 132,
+        depthMm: 80,
+        weightG: 230,
+        mountItemId: "skadis-pegboard",
+        connectorStyle: "skadis_hook_dock",
+        replacesProduct: "Modular Wall Planter ($34)",
+        moneySavedUsd: 34,
+        revivalSteps: [
+          "Export the collar + bottom catch cup .STL with dual Skadis hooks.",
+          "Snap onto your pegboard.",
+          "Drop your jar inside for basil, scissors, pens, or cables.",
+        ],
+      });
+    }
+
+    if (/loudspeaker|speaker|radio|cassette|cd player|microphone|subwoofer/.test(joined)) {
+      pushUnique({
+        title: "Clip-On Rail / Bike Boombox",
+        tagline: "Mount your spare Bluetooth speaker to a bike handlebar, patio rail, or desk.",
+        oldItemName: "Spare Bluetooth Speaker",
+        matchedCatalogId: "bt-speaker",
+        widthMm: 178,
+        heightMm: 68,
+        depthMm: 68,
+        weightG: 540,
+        mountItemId: "bike-handlebar",
+        connectorStyle: "bar_saddle_clamp",
+        replacesProduct: "Handlebar Bike Speaker ($59)",
+        moneySavedUsd: 59,
+        revivalSteps: [
+          "Export the curved half-cylinder saddle clamp .STL.",
+          "Snap onto your handlebar or rail and seat the speaker inside the end-stops.",
+          "Pair via Bluetooth — $0 extra audio hardware.",
+        ],
+      });
+    }
+
+    if (/camera|polaroid|lens|reflex|gopro|camcorder|binoculars/.test(joined)) {
+      pushUnique({
+        title: "Overhead Desk / Bike Action Rig",
+        tagline: "Revive an old camera as a top-down desk filming rig or bike commuter dashcam.",
+        oldItemName: "Spare Camera",
+        matchedCatalogId: "old-gopro",
+        widthMm: 71,
+        heightMm: 55,
+        depthMm: 33.6,
+        weightG: 154,
+        mountItemId: "bike-handlebar",
+        connectorStyle: "bar_saddle_clamp",
+        replacesProduct: "Action Clamp Mount ($48)",
+        moneySavedUsd: 48,
+        revivalSteps: [
+          "Export the rail clamp cradle .STL and print at 30% gyroid infill.",
+          "Clamp onto a desk lamp arm or handlebar.",
+          "Slide your camera in for instant overhead shots or dashcam recording.",
+        ],
+      });
+    }
+
+    if (/joystick|switch|mouse|modem|router|hard disc|power|adapter|charger|hub/.test(joined)) {
+      pushUnique({
+        title: "Under-Desk Invisible Hub Dock",
+        tagline: "Hide your spare hub, power brick, or accessory cleanly underneath your desk edge.",
+        oldItemName: "Spare USB Hub / Brick",
+        matchedCatalogId: "usbc-hub",
+        widthMm: 115,
+        heightMm: 16,
+        depthMm: 44,
+        weightG: 110,
+        mountItemId: "desk-edge",
+        connectorStyle: "under_desk_rail",
+        replacesProduct: "Under-Desk Dock ($55)",
+        moneySavedUsd: 55,
+        revivalSteps: [
+          "Export the C-clamp under-desk tray .STL (zero screws or tape).",
+          "Slide onto your tabletop edge.",
+          "Tuck your hub inside with all ports facing forward.",
+        ],
+      });
+    }
+
+    // Always synthesize a custom bespoke bracket for the #1 detected object if < 3 ideas matched!
+    const primaryLabel = (top[0]?.label || "Household Item").split(",")[0].trim();
+    const capLabel = primaryLabel.charAt(0).toUpperCase() + primaryLabel.slice(1);
+
+    if (ideas.length < 3) {
+      pushUnique({
+        title: `Desk-Edge ${capLabel} Cradle`,
+        tagline: `Custom parametric desk clamp sized to hold your ${primaryLabel} off the tabletop with $0 purchases.`,
+        oldItemName: capLabel,
+        widthMm: 105,
+        heightMm: 135,
+        depthMm: 28,
+        weightG: 190,
+        mountItemId: preferredMount,
+        connectorStyle:
+          preferredMount === "skadis-pegboard"
+            ? "skadis_hook_dock"
+            : preferredMount === "monitor-bezel"
+            ? "monitor_clip"
+            : preferredMount === "bike-handlebar"
+            ? "bar_saddle_clamp"
+            : "desk_stand_clamp",
+        replacesProduct: `Custom ${capLabel} Stand ($45)`,
+        moneySavedUsd: 45,
+        revivalSteps: [
+          `Export the custom ${capLabel} 1:1 mm .STL bracket (0 supports).`,
+          "Slide onto your desk edge or pegboard with zero screws.",
+          `Seat your ${primaryLabel} into the cradle and reclaim desk space.`,
+        ],
+      });
+    }
+
+    if (ideas.length < 3) {
+      pushUnique({
+        title: `IKEA Skadis ${capLabel} Wall Dock`,
+        tagline: `Turn your ${primaryLabel} into a modular wall-mounted accessory on IKEA Skadis.`,
+        oldItemName: capLabel,
+        widthMm: 105,
+        heightMm: 135,
+        depthMm: 28,
+        weightG: 190,
+        mountItemId: "skadis-pegboard",
+        connectorStyle: "skadis_hook_dock",
+        replacesProduct: `Wall Organizer Dock ($38)`,
+        moneySavedUsd: 38,
+        revivalSteps: [
+          "Export the 40mm-pitch dual-hook Skadis .STL.",
+          "Snap cleanly into two adjacent pegboard slots.",
+          `Drop your ${primaryLabel} in for instant wall organization.`,
+        ],
+      });
+    }
+
+    if (ideas.length < 3) {
+      pushUnique({
+        title: `Under-Desk ${capLabel} Slide Tray`,
+        tagline: `Tuck your ${primaryLabel} neatly beneath your desk edge so it stays reachable without clutter.`,
+        oldItemName: capLabel,
+        widthMm: 112,
+        heightMm: 32,
+        depthMm: 52,
+        weightG: 160,
+        mountItemId: "desk-edge",
+        connectorStyle: "under_desk_rail",
+        replacesProduct: "Under-Desk Storage Mount ($42)",
+        moneySavedUsd: 42,
+        revivalSteps: [
+          "Export the under-desk C-clamp sleeve .STL.",
+          "Slide onto your tabletop edge (no adhesive or drilling).",
+          `Slide your ${primaryLabel} cleanly into the tray.`,
+        ],
+      });
+    }
+
+    const summaryList = top
+      .slice(0, 3)
+      .map((d) => `${d.label.split(",")[0]} (${Math.round(d.confidence * 100)}%)`)
+      .join(", ");
+
+    return {
+      mode: "mobilenet",
+      model: "mobilenet-v2 (on-device) + convex",
+      detectedSummary: `Detected: ${summaryList || "household object"}`,
+      ideas: ideas.slice(0, 4),
+    };
+  },
+});
