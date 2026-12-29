@@ -1,17 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import {
   Camera,
   Check,
   Download,
   ExternalLink,
   Flame,
+  Loader2,
   Play,
   Plus,
   RotateCcw,
   Sparkles,
   ThumbsUp,
   Trophy,
+  Undo2,
+  Wand2,
   X,
   Zap,
 } from "lucide-react";
@@ -21,11 +24,14 @@ import type { AiPhotoIdea } from "../convex/actions";
 import {
   BRICK_CATALOG,
   DAILY_RESCUE,
+  PLA_COLORS,
   STARTER_GHOSTS,
   evaluateSnapBenchBuild,
   inferGhostFromText,
+  planDeterministicRedesign,
   type BrickType,
   type GhostItem,
+  type SnapBenchState,
 } from "../convex/lib/snapbench";
 import type { ItemShape } from "../convex/lib/inventory";
 import { SnapBench3D, type SnapBench3DHandle, type TestPhase } from "./components/SnapBench3D";
@@ -206,9 +212,23 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
   // 0-second playable puzzle on load: Old Kindle with Hug pre-snapped, pulsing slot invites Stand or Clamp!
   const [ghost, setGhost] = useState<GhostItem>(STARTER_GHOSTS[0]);
   const [bricks, setBricks] = useState<BrickType[]>(["hug"]);
+  const [plaColor, setPlaColor] = useState<string>("#FF5A1F");
+  const [wallMm, setWallMm] = useState<number>(3.2);
   const [showScreen, setShowScreen] = useState(true);
   const [isDailyMode, setIsDailyMode] = useState(false);
   const [testPhase, setTestPhase] = useState<TestPhase>("idle");
+
+  // HouseOS-style Verified AI Redesign state + Undo / Before-After toggle
+  const [barMode, setBarMode] = useState<"drop" | "redesign">("drop");
+  const [redesigning, setRedesigning] = useState(false);
+  const [redesignBanner, setRedesignBanner] = useState<{
+    summary: string;
+    model: string;
+    before: SnapBenchState;
+    after: SnapBenchState;
+    showingBefore: boolean;
+  } | null>(null);
+  const redesignAction = useAction(api.actions.redesignSnapBench);
 
   // Rescue Ledger (persisted locally during session)
   const [ledgerScore, setLedgerScore] = useState(0);
@@ -223,8 +243,8 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
   const [downloaded, setDownloaded] = useState(false);
 
   const evalResult = useMemo(
-    () => evaluateSnapBenchBuild(ghost, bricks, isDailyMode),
-    [ghost, bricks, isDailyMode]
+    () => evaluateSnapBenchBuild(ghost, bricks, isDailyMode, wallMm),
+    [ghost, bricks, isDailyMode, wallMm]
   );
 
   // Escape closes modals
@@ -266,7 +286,7 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
     playThock();
 
     setTimeout(() => {
-      const check = evaluateSnapBenchBuild(ghost, bricks, isDailyMode);
+      const check = evaluateSnapBenchBuild(ghost, bricks, isDailyMode, wallMm);
       if (check.passed) {
         playStamp();
         setTestPhase("stamped");
@@ -280,10 +300,63 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
     }, 950);
   };
 
-  const handleQuickTextDrop = (e: React.FormEvent) => {
+  const handleQuickTextDrop = async (e: React.FormEvent) => {
     e.preventDefault();
     const raw = dropText.trim();
-    if (!raw) return;
+    if (!raw || redesigning) return;
+
+    // Auto-detect redesign intent even in Drop mode (e.g. "make it lighter", "change color to blue", "hang on wall")
+    const looksLikeRedesign =
+      barMode === "redesign" ||
+      /^(make it|redesign|change |switch |turn it|resize|lighter|stronger|thicker|thinner|wider|smaller|cobalt|sage|charcoal|amber|violet|hang on|add a bridge|under \d+g)/i.test(
+        raw
+      );
+
+    if (looksLikeRedesign) {
+      const before: SnapBenchState = { ghost, bricks, plaColor, wallMm };
+      setRedesigning(true);
+      setTestPhase("idle");
+      try {
+        const res = hasConvex
+          ? await redesignAction({
+              instruction: raw,
+              currentStateJson: JSON.stringify(before),
+            })
+          : planDeterministicRedesign(before, raw);
+
+        setGhost(res.nextState.ghost);
+        setBricks(res.nextState.bricks);
+        setPlaColor(res.nextState.plaColor);
+        setWallMm(res.nextState.wallMm);
+        setRedesignBanner({
+          summary: res.summary,
+          model: res.model,
+          before,
+          after: res.nextState,
+          showingBefore: false,
+        });
+        playClack();
+      } catch {
+        const fallback = planDeterministicRedesign(before, raw);
+        setGhost(fallback.nextState.ghost);
+        setBricks(fallback.nextState.bricks);
+        setPlaColor(fallback.nextState.plaColor);
+        setWallMm(fallback.nextState.wallMm);
+        setRedesignBanner({
+          summary: fallback.summary,
+          model: fallback.model,
+          before,
+          after: fallback.nextState,
+          showingBefore: false,
+        });
+        playClack();
+      } finally {
+        setRedesigning(false);
+        setDropText("");
+      }
+      return;
+    }
+
     const lower = raw.toLowerCase();
     const nextGhost = inferGhostFromText(raw);
     const isRound =
@@ -301,6 +374,7 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
       autoBricks.push(isRound ? "collar" : "hug", "stand");
     }
 
+    setRedesignBanner(null);
     dropGhost(nextGhost, autoBricks);
     if (autoBricks.length > 0) {
       setTimeout(() => playClack(), 110);
@@ -378,7 +452,8 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
           bricks={bricks}
           showScreenSticker={showScreen}
           testPhase={testPhase}
-          plaColor="#FF5A1F"
+          plaColor={plaColor}
+          wallMm={wallMm}
         />
       </div>
 
@@ -390,14 +465,38 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
         </div>
 
         <form
-          onSubmit={handleQuickTextDrop}
-          className="flex items-center gap-1 flex-1 max-w-[380px] bg-white border border-[#E4E2DD] focus-within:border-[#FF5A1F] rounded-full pl-3.5 pr-1 py-1 transition"
+          onSubmit={(e) => void handleQuickTextDrop(e)}
+          className="flex items-center gap-1 flex-1 max-w-[440px] bg-white border border-[#E4E2DD] focus-within:border-[#FF5A1F] rounded-full pl-1.5 pr-1 py-1 transition"
         >
+          <button
+            type="button"
+            onClick={() => setBarMode((m) => (m === "drop" ? "redesign" : "drop"))}
+            title="Switch between Drop New Item and AI Redesign"
+            className={`px-2.5 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${
+              barMode === "redesign"
+                ? "bg-[#FFF1EB] text-[#FF5A1F]"
+                : "bg-[#F1F0EC] text-[#333333] hover:bg-[#E4E2DD]"
+            }`}
+          >
+            {barMode === "redesign" ? (
+              <>
+                <Wand2 className="w-3 h-3" /> Redesign
+              </>
+            ) : (
+              <>
+                <Plus className="w-3 h-3" /> New
+              </>
+            )}
+          </button>
           <input
             value={dropText}
             onChange={(e) => setDropText(e.target.value)}
-            placeholder='Type anything: "Sriracha bottle", "old DS desk clock"...'
-            className="flex-1 bg-transparent text-[12px] text-[#111111] placeholder:text-[#8c8c8c] focus:outline-none min-w-0"
+            placeholder={
+              barMode === "redesign"
+                ? 'e.g. "hang on wall", "lighter under 28g", "cobalt 4mm walls"...'
+                : 'Type any item or redesign: "Sriracha bottle", "make it cobalt"...'
+            }
+            className="flex-1 bg-transparent text-[12px] text-[#111111] placeholder:text-[#8c8c8c] focus:outline-none min-w-0 px-1.5"
           />
           <button
             type="button"
@@ -409,9 +508,16 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
           </button>
           <button
             type="submit"
-            className="px-3 py-1 rounded-full bg-[#111111] hover:bg-[#2a2a2a] text-[#FAFAF7] text-[11px] font-semibold cursor-pointer shrink-0"
+            disabled={redesigning}
+            className="px-3 py-1 rounded-full bg-[#111111] hover:bg-[#2a2a2a] text-[#FAFAF7] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-60"
           >
-            Drop
+            {redesigning ? (
+              <Loader2 className="w-3 h-3 animate-spin" />
+            ) : barMode === "redesign" ? (
+              "Apply"
+            ) : (
+              "Go"
+            )}
           </button>
         </form>
 
@@ -473,12 +579,12 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
         </div>
       </header>
 
-      {/* FLOATING SUBTLE GUIDANCE / DAILY CHALLENGE BANNER */}
-      <div className="absolute top-[72px] left-1/2 -translate-x-1/2 z-10 pointer-events-none text-center px-4">
-        <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#FAFAF7]/88 backdrop-blur-xs border border-[#E4E2DD] text-[12px] text-[#444444] shadow-2xs">
+      {/* FLOATING SUBTLE GUIDANCE + QUICK COLOR DOTS + VERIFIED REDESIGN BANNER */}
+      <div className="absolute top-[72px] left-1/2 -translate-x-1/2 z-10 flex flex-col items-center gap-1.5 px-4 max-w-[95vw]">
+        <div className="inline-flex flex-wrap items-center justify-center gap-2 px-3.5 py-1 rounded-full bg-[#FAFAF7]/90 backdrop-blur-xs border border-[#E4E2DD] text-[12px] text-[#444444] shadow-2xs">
           <span className="font-semibold text-[#111111]">{ghost.name}</span>
           <span className="font-mono text-[11px] text-[#6B6B6B]">
-            {ghost.widthMm}×{ghost.heightMm}×{ghost.depthMm}mm
+            {ghost.widthMm}×{ghost.heightMm}×{ghost.depthMm}mm · {wallMm}mm wall
           </span>
           <span className="text-[#C8C5BE]">·</span>
           {isDailyMode ? (
@@ -494,7 +600,67 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
               {evalResult.filamentGrams}g PLA · ${evalResult.filamentCostUsd.toFixed(2)}
             </span>
           )}
+          <span className="text-[#C8C5BE]">·</span>
+          <div className="inline-flex items-center gap-1">
+            {PLA_COLORS.map((c) => (
+              <button
+                key={c.hex}
+                onClick={() => {
+                  playPop();
+                  setPlaColor(c.hex);
+                }}
+                title={`PLA Filament: ${c.name}`}
+                className={`w-3.5 h-3.5 rounded-full transition cursor-pointer ${
+                  plaColor === c.hex ? "ring-2 ring-offset-1 ring-[#111111] scale-110" : "opacity-75 hover:opacity-100"
+                }`}
+                style={{ backgroundColor: c.hex }}
+              />
+            ))}
+          </div>
         </div>
+
+        {redesignBanner && (
+          <div className="inline-flex flex-wrap items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#111111] text-[#FAFAF7] text-[11px] shadow-md">
+            <Wand2 className="w-3 h-3 text-[#FF5A1F] shrink-0" />
+            <span className="font-medium">
+              {redesignBanner.showingBefore ? "Showing BEFORE redesign" : redesignBanner.summary}
+            </span>
+            <button
+              onClick={() => {
+                playPop();
+                const nextShowingBefore = !redesignBanner.showingBefore;
+                const target = nextShowingBefore ? redesignBanner.before : redesignBanner.after;
+                setGhost(target.ghost);
+                setBricks(target.bricks);
+                setPlaColor(target.plaColor);
+                setWallMm(target.wallMm);
+                setRedesignBanner({ ...redesignBanner, showingBefore: nextShowingBefore });
+              }}
+              className="px-2 py-0.5 rounded-full bg-white/15 hover:bg-white/25 font-semibold cursor-pointer"
+            >
+              {redesignBanner.showingBefore ? "Show After" : "Before"}
+            </button>
+            <button
+              onClick={() => {
+                playPop();
+                setGhost(redesignBanner.before.ghost);
+                setBricks(redesignBanner.before.bricks);
+                setPlaColor(redesignBanner.before.plaColor);
+                setWallMm(redesignBanner.before.wallMm);
+                setRedesignBanner(null);
+              }}
+              className="px-2 py-0.5 rounded-full bg-white/15 hover:bg-white/25 font-semibold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Undo2 className="w-3 h-3" /> Undo
+            </button>
+            <button
+              onClick={() => setRedesignBanner(null)}
+              className="text-white/60 hover:text-white cursor-pointer"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* WOBBLE FAILURE POPUP (1-TAP FIX) */}

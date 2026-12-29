@@ -10,6 +10,11 @@ import {
   generateBuildOptions,
 } from "../convex/lib/partEngine";
 import { parseBrainDump } from "../src/components/ScanDrawerModal";
+import {
+  STARTER_GHOSTS,
+  evaluateSnapBenchBuild,
+  planDeterministicRedesign,
+} from "../convex/lib/snapbench";
 
 describe("Spares household inventory & 3D connector engine", () => {
   it("generates multiple $0-purchase upcycle builds from the starter house drawer", () => {
@@ -84,5 +89,30 @@ describe("Spares household inventory & 3D connector engine", () => {
       expect(report.filamentGrams).toBeGreaterThan(8);
       expect(report.printTimeMin).toBeGreaterThan(15);
     }
+  });
+
+  it("redesigns SnapBench builds via natural language and verifies stability", () => {
+    const start = {
+      ghost: STARTER_GHOSTS[0],
+      bricks: ["hug" as const],
+      plaColor: "#FF5A1F",
+      wallMm: 3.2,
+    };
+
+    const res = planDeterministicRedesign(start, "hang on wall, make it lighter under 25g, cobalt blue");
+    expect(res.verified).toBe(true);
+    expect(res.nextState.bricks).toContain("hug");
+    expect(res.nextState.bricks).toContain("hook");
+    expect(res.nextState.plaColor).toBe("#2563EB");
+    expect(res.nextState.wallMm).toBe(2.4);
+
+    const evalAfter = evaluateSnapBenchBuild(
+      res.nextState.ghost,
+      res.nextState.bricks,
+      false,
+      res.nextState.wallMm
+    );
+    expect(evalAfter.passed).toBe(true);
+    expect(evalAfter.filamentGrams).toBeLessThan(25);
   });
 });

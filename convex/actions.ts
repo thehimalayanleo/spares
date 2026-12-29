@@ -13,6 +13,14 @@ import {
   type ConnectorStyle,
   type PartParams,
 } from "./lib/partEngine";
+import {
+  evaluateSnapBenchBuild,
+  planDeterministicRedesign,
+  type BrickType,
+  type GhostItem,
+  type RedesignResult,
+  type SnapBenchState,
+} from "./lib/snapbench";
 
 /**
  * Extracts real physical dimensions (mm) from any pasted product URL via Firecrawl v1,
@@ -1115,5 +1123,231 @@ export const synthesizeAnyBuild = action({
           : `Enjoy your upcycled ${ideaRaw} with $0 new commercial hardware purchased.`,
       ],
     };
+  },
+});
+
+const VALID_BRICKS = new Set<BrickType>(["hug", "stand", "clamp", "collar", "hook", "bridge"]);
+
+/**
+ * HouseOS-style Verified AI Redesign Loop:
+ * Takes the current SnapBench 3D build + natural-language redesign instruction,
+ * proposes structured mutations via cloud LLM (Gemini / Cloudflare Workers AI / OpenAI / OpenRouter)
+ * OR zero-key local deterministic planner, and verifies every proposal through
+ * `evaluateSnapBenchBuild` (retrying up to 3 rounds if a change would wobble or fail).
+ */
+export const redesignSnapBench = action({
+  args: {
+    instruction: v.string(),
+    currentStateJson: v.string(),
+  },
+  handler: async (_ctx, args): Promise<RedesignResult> => {
+    const current = JSON.parse(args.currentStateJson) as SnapBenchState;
+    const instruction = args.instruction.trim();
+    if (!instruction) {
+      return {
+        mode: "local_planner",
+        model: "Spares Physics Verifier (0-key)",
+        rounds: 1,
+        summary: "Type what you'd like to change (e.g. 'hang on wall', 'make it lighter under 28g', 'cobalt blue').",
+        nextState: current,
+        verified: true,
+      };
+    }
+
+    const env = (
+      globalThis as unknown as {
+        process?: { env?: Record<string, string | undefined> };
+      }
+    ).process?.env;
+
+    const geminiKey = env?.GEMINI_API_KEY || env?.GOOGLE_API_KEY;
+    const cfToken = env?.CLOUDFLARE_AI_TOKEN;
+    const cfAccount = env?.CLOUDFLARE_ACCOUNT_ID;
+    const openaiKey = env?.OPENAI_API_KEY;
+    const openrouterKey = env?.OPENROUTER_API_KEY;
+
+    const callCloudLlm = async (
+      promptText: string
+    ): Promise<{
+      mode: "gemini" | "cloudflare" | "openai" | "openrouter";
+      model: string;
+      text: string;
+    } | null> => {
+      if (geminiKey) {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
+            geminiKey
+          )}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: promptText }] }],
+              generationConfig: { responseMimeType: "application/json", temperature: 0.25 },
+            }),
+          }
+        );
+        if (res.ok) {
+          const data = (await res.json()) as {
+            candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+          };
+          const text = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+          if (text) return { mode: "gemini", model: "gemini-2.5-flash", text };
+        }
+      }
+
+      if (cfToken && cfAccount) {
+        const res = await fetch(
+          `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(
+            cfAccount
+          )}/ai/v1/chat/completions`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${cfToken}`,
+            },
+            body: JSON.stringify({
+              model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+              response_format: { type: "json_object" },
+              temperature: 0.25,
+              messages: [{ role: "user", content: promptText }],
+            }),
+          }
+        );
+        if (res.ok) {
+          const data = (await res.json()) as {
+            choices?: Array<{ message?: { content?: string } }>;
+          };
+          const text = data.choices?.[0]?.message?.content ?? "";
+          if (text) {
+            return {
+              mode: "cloudflare",
+              model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+              text,
+            };
+          }
+        }
+      }
+
+      if (openaiKey) {
+        const res = await fetch("https://api.openai.com/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${openaiKey}`,
+          },
+          body: JSON.stringify({
+            model: "gpt-4o-mini",
+            response_format: { type: "json_object" },
+            temperature: 0.25,
+            messages: [{ role: "user", content: promptText }],
+          }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as {
+            choices?: Array<{ message?: { content?: string } }>;
+          };
+          const text = data.choices?.[0]?.message?.content ?? "";
+          if (text) return { mode: "openai", model: "gpt-4o-mini", text };
+        }
+      }
+
+      if (openrouterKey) {
+        const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${openrouterKey}`,
+          },
+          body: JSON.stringify({
+            model: "google/gemini-2.0-flash-001",
+            response_format: { type: "json_object" },
+            temperature: 0.25,
+            messages: [{ role: "user", content: promptText }],
+          }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as {
+            choices?: Array<{ message?: { content?: string } }>;
+          };
+          const text = data.choices?.[0]?.message?.content ?? "";
+          if (text) return { mode: "openrouter", model: "google/gemini-2.0-flash-001", text };
+        }
+      }
+
+      return null;
+    };
+
+    const hasCloud = !!(geminiKey || (cfToken && cfAccount) || openaiKey || openrouterKey);
+
+    if (hasCloud) {
+      let feedback = "";
+      for (let round = 1; round <= 3; round++) {
+        const prompt = `You are Spares SnapBench's 3D CAD redesign planner.
+Current build JSON: ${JSON.stringify(current)}
+User redesign request: "${instruction}"
+${feedback ? `Previous proposal failed physics verification: ${feedback}. Fix it and return valid JSON.` : ""}
+Available bricks (MUST include at least one capture brick ["hug" or "collar"] and one anchor brick ["stand", "clamp", or "hook"]; add "bridge" if weightG > 350 and using clamp/hook):
+- "hug", "collar", "stand", "clamp", "hook", "bridge"
+Return ONLY JSON:
+{
+  "bricks": ["hug", "hook"],
+  "wallMm": 3.2,
+  "plaColor": "#2563EB",
+  "widthMm": 116,
+  "heightMm": 167,
+  "depthMm": 8.2,
+  "summary": "Short 1-line summary of what changed"
+}`;
+        try {
+          const out = await callCloudLlm(prompt);
+          if (!out) break;
+          const cleaned = out.text.replace(/^```json\s*/i, "").replace(/```\s*$/i, "").trim();
+          const parsed = JSON.parse(cleaned) as {
+            bricks?: string[];
+            wallMm?: number;
+            plaColor?: string;
+            widthMm?: number;
+            heightMm?: number;
+            depthMm?: number;
+            summary?: string;
+          };
+
+          const bricks = (Array.isArray(parsed.bricks) ? parsed.bricks : current.bricks).filter(
+            (b): b is BrickType => VALID_BRICKS.has(b as BrickType)
+          );
+          const nextGhost: GhostItem = {
+            ...current.ghost,
+            widthMm: clampNum(parsed.widthMm, 40, 205, current.ghost.widthMm),
+            heightMm: clampNum(parsed.heightMm, 24, 210, current.ghost.heightMm),
+            depthMm: clampNum(parsed.depthMm, 6, 100, current.ghost.depthMm),
+          };
+          const wallMm = clampNum(parsed.wallMm, 2.2, 5.0, current.wallMm);
+          const plaColor =
+            typeof parsed.plaColor === "string" && /^#[0-9a-f]{6}$/i.test(parsed.plaColor)
+              ? parsed.plaColor
+              : current.plaColor;
+
+          const check = evaluateSnapBenchBuild(nextGhost, bricks, false, wallMm);
+          if (check.passed) {
+            return {
+              mode: out.mode,
+              model: out.model,
+              rounds: round,
+              summary: `${parsed.summary || "Redesigned build"} (${check.filamentGrams}g PLA · verified)`,
+              nextState: { ghost: nextGhost, bricks, plaColor, wallMm },
+              verified: true,
+            };
+          }
+          feedback = check.reason;
+        } catch {
+          break;
+        }
+      }
+    }
+
+    // Zero-key verified deterministic fallback (always works at $0 with zero setup!)
+    return planDeterministicRedesign(current, instruction);
   },
 });

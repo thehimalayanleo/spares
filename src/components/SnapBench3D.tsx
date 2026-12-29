@@ -16,6 +16,7 @@ interface SnapBench3DProps {
   showScreenSticker: boolean;
   testPhase: TestPhase;
   plaColor: string;
+  wallMm?: number;
 }
 
 const MM = 0.01; // 100mm = 1 Three.js unit
@@ -231,13 +232,14 @@ function buildGhostMesh(ghost: GhostItem, showScreenSticker: boolean): THREE.Gro
 export function buildSnappedBricksGroup(
   ghost: GhostItem,
   bricks: BrickType[],
-  plaColor: string
+  plaColor: string,
+  wallMm = 3.2
 ): THREE.Group {
   const g = new THREE.Group();
   const w = ghost.widthMm * MM;
   const h = ghost.heightMm * MM;
   const d = ghost.depthMm * MM;
-  const wall = 0.032; // 3.2mm structural PLA wall
+  const wall = Math.max(2.0, Math.min(5.2, wallMm)) * MM; // Parametric structural PLA wall
   const clr = 0.006; // 0.6mm print clearance
 
   const plaMat = new THREE.MeshStandardMaterial({
@@ -351,7 +353,7 @@ export function buildSnappedBricksGroup(
 }
 
 export const SnapBench3D = forwardRef<SnapBench3DHandle, SnapBench3DProps>(
-  function SnapBench3D({ ghost, bricks, showScreenSticker, testPhase, plaColor }, ref) {
+  function SnapBench3D({ ghost, bricks, showScreenSticker, testPhase, plaColor, wallMm = 3.2 }, ref) {
     const containerRef = useRef<HTMLDivElement>(null);
     const bricksGroupRef = useRef<THREE.Group | null>(null);
     const assemblyGroupRef = useRef<THREE.Group | null>(null);
@@ -598,7 +600,7 @@ export const SnapBench3D = forwardRef<SnapBench3DHandle, SnapBench3DProps>(
       const asm = new THREE.Group();
       const ghostMesh = buildGhostMesh(ghost, showScreenSticker);
       const effectiveColor = testPhase === "wobble" ? "#f59e0b" : plaColor;
-      const bricksGroup = buildSnappedBricksGroup(ghost, bricks, effectiveColor);
+      const bricksGroup = buildSnappedBricksGroup(ghost, bricks, effectiveColor, wallMm);
 
       asm.add(ghostMesh);
       asm.add(bricksGroup);
@@ -634,7 +636,7 @@ export const SnapBench3D = forwardRef<SnapBench3DHandle, SnapBench3DProps>(
       } else {
         pulseRingRef.current = null;
       }
-    }, [ghost, bricks, showScreenSticker, testPhase, plaColor]);
+    }, [ghost, bricks, showScreenSticker, testPhase, plaColor, wallMm]);
 
     return (
       <div

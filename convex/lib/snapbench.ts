@@ -279,23 +279,50 @@ export function inferGhostFromText(text: string): GhostItem {
   };
 }
 
+export const PLA_COLORS = [
+  { name: "Terracotta", hex: "#FF5A1F" },
+  { name: "Cobalt", hex: "#2563EB" },
+  { name: "Sage", hex: "#2F7D5C" },
+  { name: "Charcoal", hex: "#262A30" },
+  { name: "Amber", hex: "#D97706" },
+  { name: "Violet", hex: "#7C3AED" },
+] as const;
+
+export interface SnapBenchState {
+  ghost: GhostItem;
+  bricks: BrickType[];
+  plaColor: string;
+  wallMm: number;
+}
+
+export interface RedesignResult {
+  mode: "gemini" | "cloudflare" | "openai" | "openrouter" | "local_planner";
+  model: string;
+  rounds: number;
+  summary: string;
+  nextState: SnapBenchState;
+  verified: boolean;
+}
+
 export function evaluateSnapBenchBuild(
   ghost: GhostItem,
   bricks: BrickType[],
-  isDailyMode: boolean
+  isDailyMode: boolean,
+  wallMm = 3.2
 ): SnapBenchEval {
   const has = (b: BrickType) => bricks.includes(b);
   const isRound = ghost.shape === "mason_jar" || ghost.shape === "cylinder_speaker" || ghost.shape === "puck_charger";
   const hasCapture = has("hug") || has("collar");
   const hasAnchor = has("stand") || has("clamp") || has("hook");
 
-  // Compute realistic PLA mass scaled to ghost size
+  // Compute realistic PLA mass scaled to ghost size and wall thickness
   const sizeFactor = Math.max(0.75, Math.min(1.45, (ghost.widthMm + ghost.heightMm) / 260));
+  const wallFactor = Math.max(0.68, Math.min(1.55, wallMm / 3.2));
   const filamentGrams =
     Math.round(
       bricks.reduce((sum, b) => {
         const meta = BRICK_CATALOG.find((m) => m.type === b);
-        return sum + (meta?.gramsBase ?? 10) * sizeFactor;
+        return sum + (meta?.gramsBase ?? 10) * sizeFactor * wallFactor;
       }, 0) * 10
     ) / 10;
   const filamentCostUsd = Math.round(filamentGrams * 0.02 * 100) / 100;
@@ -409,5 +436,172 @@ export function evaluateSnapBenchBuild(
     multipliers,
     finalScore,
     beatDaily,
+  };
+}
+
+/**
+ * Deterministic zero-key redesign planner (also used as verifier & fallback when no cloud LLM key is set).
+ * Applies natural-language mutations to bricks, wall thickness, PLA color, or ghost dimensions,
+ * then runs evaluateSnapBenchBuild to guarantee the redesigned part passes physics/stability checks.
+ */
+export function planDeterministicRedesign(
+  current: SnapBenchState,
+  instruction: string
+): RedesignResult {
+  const raw = instruction.trim();
+  const lower = raw.toLowerCase();
+  const nextGhost: GhostItem = { ...current.ghost };
+  let nextBricks: BrickType[] = [...current.bricks];
+  let nextColor = current.plaColor;
+  let nextWall = current.wallMm;
+  const notes: string[] = [];
+
+  const isRound =
+    nextGhost.shape === "mason_jar" ||
+    nextGhost.shape === "cylinder_speaker" ||
+    nextGhost.shape === "puck_charger";
+
+  // 1. Explicit color changes
+  const colorMap: Array<[RegExp, string, string]> = [
+    [/\b(cobalt|blue|navy)\b/, "#2563EB", "Cobalt"],
+    [/\b(sage|green|mint|emerald|olive)\b/, "#2F7D5C", "Sage"],
+    [/\b(charcoal|black|dark|matte|slate|gray|grey)\b/, "#262A30", "Charcoal"],
+    [/\b(amber|yellow|gold|mustard)\b/, "#D97706", "Amber"],
+    [/\b(violet|purple|lavender)\b/, "#7C3AED", "Violet"],
+    [/\b(orange|terracotta|red|coral)\b/, "#FF5A1F", "Terracotta"],
+  ];
+  for (const [re, hex, label] of colorMap) {
+    if (re.test(lower)) {
+      nextColor = hex;
+      notes.push(`PLA color → ${label}`);
+      break;
+    }
+  }
+
+  // 2. Explicit dimension resize (e.g., "140x90x15mm" or "make it 130mm wide")
+  const dimTriple = lower.match(
+    /(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)(?:\s*[x×]\s*(\d+(?:\.\d+)?))?\s*(mm|cm|in)?/i
+  );
+  if (dimTriple) {
+    const scale = dimTriple[4] === "in" ? 25.4 : dimTriple[4] === "cm" ? 10 : 1;
+    nextGhost.widthMm = Math.round(Math.min(205, Math.max(40, parseFloat(dimTriple[1]) * scale)));
+    nextGhost.heightMm = Math.round(Math.min(210, Math.max(24, parseFloat(dimTriple[2]) * scale)));
+    if (dimTriple[3]) {
+      nextGhost.depthMm = Math.round(Math.min(100, Math.max(6, parseFloat(dimTriple[3]) * scale)));
+    }
+    notes.push(`Resized to ${nextGhost.widthMm}×${nextGhost.heightMm}×${nextGhost.depthMm}mm`);
+  } else {
+    const wideMatch = lower.match(/(\d+(?:\.\d+)?)\s*mm\s*(wide|width)/);
+    const tallMatch = lower.match(/(\d+(?:\.\d+)?)\s*mm\s*(tall|height)/);
+    const wallMatch = lower.match(/(\d+(?:\.\d+)?)\s*mm\s*(wall|thick)/);
+    if (wideMatch) {
+      nextGhost.widthMm = Math.round(Math.min(205, Math.max(40, parseFloat(wideMatch[1]))));
+      notes.push(`Width → ${nextGhost.widthMm}mm`);
+    } else if (/\b(wider|bigger|larger)\b/.test(lower)) {
+      nextGhost.widthMm = Math.min(205, Math.round(nextGhost.widthMm * 1.15));
+      notes.push(`Widened to ${nextGhost.widthMm}mm`);
+    } else if (/\b(narrower|smaller|compact|slim)\b/.test(lower)) {
+      nextGhost.widthMm = Math.max(45, Math.round(nextGhost.widthMm * 0.88));
+      notes.push(`Slimmed to ${nextGhost.widthMm}mm`);
+    }
+    if (tallMatch) {
+      nextGhost.heightMm = Math.round(Math.min(210, Math.max(24, parseFloat(tallMatch[1]))));
+      notes.push(`Height → ${nextGhost.heightMm}mm`);
+    }
+    if (wallMatch) {
+      nextWall = Math.round(Math.min(5.0, Math.max(2.2, parseFloat(wallMatch[1]))) * 10) / 10;
+      notes.push(`Wall thickness → ${nextWall}mm`);
+    }
+  }
+
+  // 3. Mount / anchor style redesign
+  const setAnchor = (anchor: BrickType, label: string) => {
+    nextBricks = nextBricks.filter((b) => b !== "stand" && b !== "clamp" && b !== "hook");
+    nextBricks.push(anchor);
+    notes.push(`Anchor → ${label}`);
+  };
+  if (/\b(wall|skadis|pegboard|hook|hang|hanging|kitchen)\b/.test(lower)) {
+    setAnchor("hook", "Wall Hook");
+  } else if (/\b(clamp|desk edge|edge|bike|rail|handlebar|clip|monitor)\b/.test(lower)) {
+    setAnchor("clamp", "Desk/Rail Clamp");
+  } else if (/\b(stand|table|tabletop|desk stand|foot|nightstand|upright)\b/.test(lower)) {
+    setAnchor("stand", "Angled Stand");
+  }
+
+  // Capture brick switch
+  if (/\b(collar|ring|cup|cylinder)\b/.test(lower)) {
+    nextBricks = nextBricks.filter((b) => b !== "hug" && b !== "collar");
+    nextBricks.unshift("collar");
+    notes.push("Capture → Collar");
+  } else if (/\b(hug|cradle|u-cradle)\b/.test(lower)) {
+    nextBricks = nextBricks.filter((b) => b !== "hug" && b !== "collar");
+    nextBricks.unshift("hug");
+    notes.push("Capture → Hug cradle");
+  }
+
+  // 4. Weight / strength / minimalist redesign
+  const gramLimitMatch = lower.match(/(?:under|below|less than|<)\s*(\d+)\s*g/);
+  const targetGrams = gramLimitMatch ? parseInt(gramLimitMatch[1], 10) : null;
+
+  if (/\b(stronger|heavier|heavy|sturdier|reinforce|reinforced|bridge|spine|solid|thick)\b/.test(lower)) {
+    nextWall = Math.max(nextWall, 4.2);
+    if (!nextBricks.includes("bridge")) nextBricks.push("bridge");
+    notes.push(`Reinforced (${nextWall}mm walls + Bridge spine)`);
+  } else if (/\b(lighter|lightweight|minimal|featherweight|less filament|cheaper|faster|thin)\b/.test(lower) || targetGrams !== null) {
+    nextWall = 2.4;
+    nextBricks = nextBricks.filter((b) => b !== "bridge");
+    if (!nextBricks.includes("hook") && !nextBricks.includes("stand") && nextBricks.includes("clamp")) {
+      // Switch heavy clamp to lighter stand if weight budget is tight
+      const checkNow = evaluateSnapBenchBuild(nextGhost, nextBricks, false, nextWall);
+      if (targetGrams && checkNow.filamentGrams > targetGrams) {
+        setAnchor("stand", "Lighter Stand");
+      }
+    }
+    notes.push(`Lightened (${nextWall}mm walls)`);
+  }
+
+  // 5. Verify with physics/stability engine and auto-repair if unstable!
+  let check = evaluateSnapBenchBuild(nextGhost, nextBricks, false, nextWall);
+  let rounds = 1;
+  while (!check.passed && check.fixBrick && rounds < 3) {
+    if (!nextBricks.includes(check.fixBrick)) {
+      nextBricks.push(check.fixBrick);
+      notes.push(`Auto-added ${check.fixBrick} for stability`);
+    } else if (!nextBricks.includes(isRound ? "collar" : "hug")) {
+      nextBricks.unshift(isRound ? "collar" : "hug");
+    }
+    check = evaluateSnapBenchBuild(nextGhost, nextBricks, false, nextWall);
+    rounds++;
+  }
+
+  // Deduplicate bricks preserving order
+  nextBricks = Array.from(new Set(nextBricks));
+
+  if (notes.length === 0) {
+    // General creative redesign tweak if prompt was abstract (e.g. "redesign it" / "try another style")
+    const altAnchor: BrickType = nextBricks.includes("clamp")
+      ? "hook"
+      : nextBricks.includes("hook")
+      ? "stand"
+      : "clamp";
+    setAnchor(altAnchor, altAnchor === "hook" ? "Wall Hook" : altAnchor === "stand" ? "Angled Stand" : "Desk Clamp");
+    const nextColorObj = PLA_COLORS[(PLA_COLORS.findIndex((c) => c.hex === nextColor) + 1) % PLA_COLORS.length];
+    nextColor = nextColorObj.hex;
+    notes.push(`Fresh variant in ${nextColorObj.name}`);
+    check = evaluateSnapBenchBuild(nextGhost, nextBricks, false, nextWall);
+  }
+
+  return {
+    mode: "local_planner",
+    model: "Spares Physics Verifier (0-key)",
+    rounds,
+    summary: `${notes.join(" · ")} (${check.filamentGrams}g PLA · ${check.passed ? "Verified solid" : "Needs fix"})`,
+    nextState: {
+      ghost: nextGhost,
+      bricks: nextBricks,
+      plaColor: nextColor,
+      wallMm: nextWall,
+    },
+    verified: check.passed,
   };
 }
