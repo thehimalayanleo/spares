@@ -34,6 +34,7 @@ import {
 } from "../convex/lib/partEngine";
 import { SparesScene3D, type SparesSceneHandle } from "./components/SparesScene3D";
 import { EinkDashboardPage } from "./components/EinkDashboardPage";
+import { HomeHubPage } from "./components/HomeHubPage";
 import { ScanDrawerModal } from "./components/ScanDrawerModal";
 
 const PLA_COLORS = [
@@ -45,13 +46,16 @@ const PLA_COLORS = [
 
 function getRoomSlug(): string {
   const params = new URLSearchParams(window.location.search);
-  const existing = params.get("drawer") || params.get("eink");
+  const existing = params.get("drawer") || params.get("eink") || params.get("hub");
   if (existing && /^[a-z0-9-]{3,32}$/i.test(existing)) return existing;
   return "home-starter";
 }
 
-function isEinkModeUrl(): boolean {
-  return new URLSearchParams(window.location.search).has("eink");
+function getRevivalRoute(): "studio" | "eink" | "hub" {
+  const params = new URLSearchParams(window.location.search);
+  if (params.has("eink")) return "eink";
+  if (params.has("hub")) return "hub";
+  return "studio";
 }
 
 function ConvexSyncBridge({
@@ -270,7 +274,9 @@ function ConvexActionControls({
 
 export default function App({ hasConvex }: { hasConvex: boolean }) {
   const [slug, setSlug] = useState<string>(() => getRoomSlug());
-  const [einkFullscreen, setEinkFullscreen] = useState<boolean>(() => isEinkModeUrl());
+  const [revivalRoute, setRevivalRoute] = useState<"studio" | "eink" | "hub">(() =>
+    getRevivalRoute()
+  );
   const [liveUsers, setLiveUsers] = useState<number>(1);
   const sceneRef = useRef<SparesSceneHandle>(null);
 
@@ -445,22 +451,49 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
     showToast("Live Convex drawer link copied — syncs in real time across tabs!");
   };
 
-  const openLiveEinkRoute = () => {
+  const openRevivalRoute = (mode: "eink" | "hub") => {
     const targetSlug =
       slug === "home-starter" ? `drawer-${Math.random().toString(36).slice(2, 7)}` : slug;
     if (targetSlug !== slug) setSlug(targetSlug);
-    window.history.replaceState(null, "", `?eink=${targetSlug}`);
-    setEinkFullscreen(true);
+    window.history.replaceState(null, "", `?${mode}=${targetSlug}`);
+    setRevivalRoute(mode);
   };
 
-  if (einkFullscreen) {
+  const interceptShoppingClick = (label: string, buildId: string, neededIds: string[]) => {
+    setInventoryIds((prev) => Array.from(new Set([...prev, ...neededIds])));
+    setGoalFilter("all");
+    setSelectedBuildId(buildId);
+    const match = generateBuildOptions(
+      Array.from(new Set([...inventoryIds, ...neededIds])),
+      customItems
+    ).find((b) => b.id === buildId);
+    if (match) setParams(match.defaultParams);
+    setExplode(0.8);
+    setTimeout(() => setExplode(0), 650);
+    showToast(`STOP! Don't buy ${label} — your drawer builds it for $0 (+ PLA)!`);
+  };
+
+  if (revivalRoute === "eink") {
     return (
       <EinkDashboardPage
         slug={slug}
         hasConvex={hasConvex}
         onExit={() => {
           window.history.replaceState(null, "", `?drawer=${slug}`);
-          setEinkFullscreen(false);
+          setRevivalRoute("studio");
+        }}
+      />
+    );
+  }
+
+  if (revivalRoute === "hub") {
+    return (
+      <HomeHubPage
+        slug={slug}
+        hasConvex={hasConvex}
+        onExit={() => {
+          window.history.replaceState(null, "", `?drawer=${slug}`);
+          setRevivalRoute("studio");
         }}
       />
     );
@@ -759,17 +792,59 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
             showOnlyPart={showOnlyPart}
           />
 
-          {/* Top-left floating build badge */}
+          {/* Top-left floating build badge + quick "About to buy?" interrupter */}
           {activeBuild && (
-            <div className="absolute top-4 left-4 bg-[#faf8f3]/92 backdrop-blur-sm border border-[#dfd9cc] rounded-xl px-3.5 py-2.5 shadow-xs max-w-sm pointer-events-none">
-              <div className="text-[10px] font-mono uppercase tracking-wider text-[#8c8577]">
-                {oldItem.shortName} ({oldItem.widthMm}×{oldItem.heightMm}×{oldItem.depthMm}mm) +{" "}
-                {mountItem.shortName}
+            <div className="absolute top-4 left-4 space-y-2 z-20 max-w-md">
+              <div className="bg-[#faf8f3]/94 backdrop-blur-sm border border-[#dfd9cc] rounded-xl px-3.5 py-2.5 shadow-xs pointer-events-none">
+                <div className="text-[10px] font-mono uppercase tracking-wider text-[#8c8577]">
+                  {oldItem.shortName} ({oldItem.widthMm}×{oldItem.heightMm}×{oldItem.depthMm}mm) +{" "}
+                  {mountItem.shortName}
+                </div>
+                <div className="text-sm font-bold text-[#1a1d21] mt-0.5">{activeBuild.title}</div>
+                <div className="text-[11px] text-[#575249] mt-0.5">
+                  Replaces <span className="line-through opacity-75">{activeBuild.replacesProduct}</span>{" "}
+                  ·{" "}
+                  <span className="font-semibold text-[#2f7d5c]">
+                    ${activeBuild.extraPurchaseUsd} new purchases · {printReport.filamentGrams}g PLA ($
+                    {printReport.filamentCostUsd.toFixed(2)})
+                  </span>
+                </div>
               </div>
-              <div className="text-sm font-bold text-[#1a1d21] mt-0.5">{activeBuild.title}</div>
-              <div className="text-[11px] text-[#575249] mt-0.5">
-                Replaces <span className="line-through opacity-75">{activeBuild.replacesProduct}</span>{" "}
-                · <span className="font-semibold text-[#2f7d5c]">${activeBuild.extraPurchaseUsd} new purchases · {printReport.filamentGrams}g PLA (${printReport.filamentCostUsd.toFixed(2)})</span>
+
+              <div className="flex items-center gap-1 flex-wrap">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#7a7468] mr-1">
+                  About to buy?
+                </span>
+                {[
+                  {
+                    label: "TRMNL $249",
+                    id: "kindle-desk-eink",
+                    needs: ["kindle-paperwhite", "desk-edge"],
+                  },
+                  {
+                    label: "4K Webcam $199",
+                    id: "iphone-monitor-webcam",
+                    needs: ["old-iphone", "monitor-bezel"],
+                  },
+                  {
+                    label: "Home Hub $229",
+                    id: "ipad-skadis-hub",
+                    needs: ["old-ipad-mini", "skadis-pegboard"],
+                  },
+                  {
+                    label: "Planter $34",
+                    id: "jar-skadis-planter",
+                    needs: ["mason-jar", "skadis-pegboard"],
+                  },
+                ].map((chip) => (
+                  <button
+                    key={chip.id}
+                    onClick={() => interceptShoppingClick(chip.label, chip.id, chip.needs)}
+                    className="px-2 py-0.5 rounded-full bg-white/90 hover:bg-[#1a1d21] hover:text-white border border-[#dcd6c9] text-[10px] font-semibold text-[#4b473e] shadow-2xs transition cursor-pointer"
+                  >
+                    {chip.label}
+                  </button>
+                ))}
               </div>
             </div>
           )}
@@ -994,6 +1069,18 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
               />
             </label>
 
+            <label className="block space-y-1 pt-0.5">
+              <span className="text-[11px] text-[#6e685d]">Personalize Backplate Stamp (optional)</span>
+              <input
+                value={params.embossText ?? ""}
+                onChange={(e) =>
+                  setParams((p) => ({ ...p, embossText: e.target.value.slice(0, 12) }))
+                }
+                placeholder="e.g. SPARES or your name"
+                className="w-full rounded-lg bg-white border border-[#dcd6c9] px-2.5 py-1.5 text-xs font-mono text-[#1a1d21] placeholder:text-[#9c9588] focus:outline-none focus:border-[#d96b43]"
+              />
+            </label>
+
             <button
               onClick={() => {
                 sceneRef.current?.exportStl(`spares-${activeBuild?.id ?? "connector"}.stl`);
@@ -1024,10 +1111,18 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
 
               {activeBuild.hasEinkDashboard && (
                 <button
-                  onClick={openLiveEinkRoute}
+                  onClick={() => openRevivalRoute("eink")}
                   className="w-full mt-2 py-2 rounded-xl border border-[#1a1d21] bg-white hover:bg-[#1a1d21] hover:text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
                 >
                   <Monitor className="w-3.5 h-3.5" /> Open Live E-Ink Dashboard (?eink)
+                </button>
+              )}
+              {activeBuild.hasHomeHub && (
+                <button
+                  onClick={() => openRevivalRoute("hub")}
+                  className="w-full mt-2 py-2 rounded-xl border border-[#1a1d21] bg-white hover:bg-[#1a1d21] hover:text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
+                >
+                  <Monitor className="w-3.5 h-3.5" /> Open Live Home &amp; Kitchen Hub (?hub)
                 </button>
               )}
             </div>

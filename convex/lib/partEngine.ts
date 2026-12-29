@@ -14,6 +14,7 @@ export interface PartParams {
   tiltDeg: number; // viewing angle (0 - 30 deg)
   cableSlot: boolean; // charging cable relief cutout
   filamentColor: string; // visual PLA color hex
+  embossText?: string; // optional personalized 3D-printed stamp label
 }
 
 export interface PrintIssue {
@@ -51,6 +52,7 @@ export interface UpcycleBuildOption {
   defaultParams: PartParams;
   revivalSteps: string[];
   hasEinkDashboard?: boolean;
+  hasHomeHub?: boolean;
   hasWebcamGuide?: boolean;
 }
 
@@ -237,10 +239,11 @@ export function generateBuildOptions(
         filamentColor: "#3d8b6c",
       },
       revivalSteps: [
-        "Print the reinforced dual-hook tablet cradle (~56 min in PLA or PETG).",
-        "Snap onto Skadis and run a charging cable through the bottom relief slot.",
-        "Pin Home Assistant or your favorite recipe app in Guided Access mode.",
+        "Export the reinforced dual-hook tablet cradle .STL (~0.2mm layers, 0 supports).",
+        "Snap onto IKEA Skadis and run a charging cable through the bottom relief slot.",
+        "Open the built-in Home & Kitchen Hub (?hub) for live clock, weather, timer & synced list.",
       ],
+      hasHomeHub: true,
     });
   }
 

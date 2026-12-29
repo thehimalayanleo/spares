@@ -419,7 +419,7 @@ function buildMountSurfaceMesh(
  * - Exact 40mm Skadis hook alignment at x = ±0.2, y = 0
  * - Parametric bar saddle height derived from item dimensions (zero hardcoded y offsets)
  */
-function buildConnectorMesh(
+export function buildConnectorMesh(
   oldItem: HouseholdItem,
   style: ConnectorStyle,
   params: PartParams,
@@ -508,6 +508,33 @@ function buildConnectorMesh(
   } else {
     // Back support plate
     addBox(cradle, cradleW, cradleH, wall, 0, 0, -(innerD / 2 + wall / 2));
+
+    // Optional personalized embossed tactile badge on the rear of the cradle
+    if (params.embossText && params.embossText.trim().length > 0 && typeof document !== "undefined") {
+      const stampCanvas = document.createElement("canvas");
+      stampCanvas.width = 256;
+      stampCanvas.height = 64;
+      const sctx = stampCanvas.getContext("2d");
+      if (sctx) {
+        sctx.fillStyle = printable ? params.filamentColor : "#dc2626";
+        sctx.fillRect(0, 0, 256, 64);
+        sctx.fillStyle = "#faf8f3";
+        sctx.font = "bold 28px monospace";
+        sctx.textAlign = "center";
+        sctx.textBaseline = "middle";
+        sctx.fillText(params.embossText.trim().toUpperCase().slice(0, 12), 128, 34);
+        const stampTex = new THREE.CanvasTexture(stampCanvas);
+        stampTex.colorSpace = THREE.SRGBColorSpace;
+        const badgeW = Math.min(cradleW * 0.62, 0.72);
+        const badge = new THREE.Mesh(
+          new THREE.BoxGeometry(badgeW, 0.14, 0.014),
+          new THREE.MeshStandardMaterial({ map: stampTex, roughness: 0.45 })
+        );
+        badge.position.set(0, cradleH * 0.14, -(innerD / 2 + wall + 0.008));
+        badge.rotation.y = Math.PI;
+        cradle.add(badge);
+      }
+    }
 
     // Bottom shelf (split into 2 rails if cableSlot is ON so USB-C passes cleanly!)
     const shelfD = innerD + wall * 2;
@@ -941,6 +968,33 @@ export const SparesScene3D = forwardRef<SparesSceneHandle, SparesSceneProps>(
         const bedGrid = new THREE.GridHelper(2.2, 11, "#64748b", "#3f4652");
         bedGrid.position.set(0, bedY + 0.014, 0);
         assemblyRoot.add(bedGrid);
+
+        // 3D CAD millimeter width dimension line across the front of the print bed
+        const spanW = box.max.x - box.min.x;
+        const dimZ = box.max.z + 0.18;
+        const dimMat = new THREE.LineBasicMaterial({ color: "#d96b43" });
+        const dimPts = [
+          new THREE.Vector3(box.min.x, bedY + 0.02, dimZ - 0.05),
+          new THREE.Vector3(box.min.x, bedY + 0.02, dimZ + 0.05),
+          new THREE.Vector3(box.min.x, bedY + 0.02, dimZ),
+          new THREE.Vector3(box.max.x, bedY + 0.02, dimZ),
+          new THREE.Vector3(box.max.x, bedY + 0.02, dimZ - 0.05),
+          new THREE.Vector3(box.max.x, bedY + 0.02, dimZ + 0.05),
+        ];
+        if (spanW > 0.1) {
+          const dimLine = new THREE.LineSegments(
+            new THREE.BufferGeometry().setFromPoints([
+              dimPts[0],
+              dimPts[1],
+              dimPts[2],
+              dimPts[3],
+              dimPts[4],
+              dimPts[5],
+            ]),
+            dimMat
+          );
+          assemblyRoot.add(dimLine);
+        }
       }
     }, [oldItem, mountItem, connectorStyle, params, printable, showOnlyPart]);
 
