@@ -747,11 +747,10 @@ export const SparesScene3D = forwardRef<SparesSceneHandle, SparesSceneProps>(
       if (!el) return;
 
       const scene = new THREE.Scene();
-      scene.background = new THREE.Color("#f2eee5");
-      scene.fog = new THREE.Fog("#f2eee5", 8.5, 19);
+      scene.background = new THREE.Color("#F1F0EC");
 
       const camera = new THREE.PerspectiveCamera(
-        35,
+        34,
         Math.max(el.clientWidth, 1) / Math.max(el.clientHeight, 1),
         0.1,
         80
@@ -763,15 +762,15 @@ export const SparesScene3D = forwardRef<SparesSceneHandle, SparesSceneProps>(
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.08;
+      renderer.toneMappingExposure = 1.06;
       el.innerHTML = "";
       el.appendChild(renderer.domElement);
 
-      // Warm gallery architectural 3-point lighting
-      scene.add(new THREE.HemisphereLight("#fffdf9", "#d4cbbd", 1.18));
+      // Clean Dieter Rams / gallery studio lighting with soft contact shadow only (NO grid!)
+      scene.add(new THREE.HemisphereLight("#ffffff", "#dcd9d0", 1.25));
 
-      const key = new THREE.DirectionalLight("#fff8eb", 1.65);
-      key.position.set(4.8, 7.2, 5.2);
+      const key = new THREE.DirectionalLight("#fffaf2", 1.55);
+      key.position.set(4.2, 7.5, 4.8);
       key.castShadow = true;
       key.shadow.mapSize.set(2048, 2048);
       key.shadow.camera.near = 1;
@@ -781,29 +780,21 @@ export const SparesScene3D = forwardRef<SparesSceneHandle, SparesSceneProps>(
       key.shadow.camera.top = 4.2;
       key.shadow.camera.bottom = -4.2;
       key.shadow.bias = -0.0004;
-      key.shadow.radius = 3;
+      key.shadow.radius = 4;
       scene.add(key);
 
-      const rim = new THREE.DirectionalLight("#dbeafe", 0.65);
+      const rim = new THREE.DirectionalLight("#e6eef8", 0.55);
       rim.position.set(-4.5, 3.5, -4.5);
       scene.add(rim);
 
-      const fill = new THREE.DirectionalLight("#fde6d2", 0.35);
-      fill.position.set(-2.5, 1.5, 4.5);
-      scene.add(fill);
-
       const floor = new THREE.Mesh(
         new THREE.PlaneGeometry(32, 32),
-        new THREE.ShadowMaterial({ opacity: 0.16 })
+        new THREE.ShadowMaterial({ opacity: 0.12 })
       );
       floor.rotation.x = -Math.PI / 2;
-      floor.position.y = -1.75;
+      floor.position.y = -1.72;
       floor.receiveShadow = true;
       scene.add(floor);
-
-      const grid = new THREE.GridHelper(18, 36, "#d5cec0", "#e6e0d4");
-      grid.position.y = -1.748;
-      scene.add(grid);
 
       const assemblyRoot = new THREE.Group();
       scene.add(assemblyRoot);
@@ -811,9 +802,19 @@ export const SparesScene3D = forwardRef<SparesSceneHandle, SparesSceneProps>(
       sceneRefs.current = { scene, camera, renderer, assemblyRoot };
 
       let dragging = false;
+      let hovering = false;
       let lastX = 0;
       let lastY = 0;
 
+      const onEnter = () => {
+        hovering = true;
+      };
+      const onLeave = () => {
+        hovering = false;
+      };
+      const onDblClick = () => {
+        targetCamRef.current = { theta: 0.52, phi: 0.36, radius: 5.35 };
+      };
       const onDown = (e: PointerEvent) => {
         dragging = true;
         lastX = e.clientX;
@@ -843,6 +844,9 @@ export const SparesScene3D = forwardRef<SparesSceneHandle, SparesSceneProps>(
         );
       };
 
+      renderer.domElement.addEventListener("pointerenter", onEnter);
+      renderer.domElement.addEventListener("pointerleave", onLeave);
+      renderer.domElement.addEventListener("dblclick", onDblClick);
       renderer.domElement.addEventListener("pointerdown", onDown);
       renderer.domElement.addEventListener("pointermove", onMove);
       renderer.domElement.addEventListener("pointerup", onUp);
@@ -882,19 +886,24 @@ export const SparesScene3D = forwardRef<SparesSceneHandle, SparesSceneProps>(
           );
         }
 
-        // Silky damped camera inertia (Apple / HouseOS feel)
+        // Slow idle turntable that smoothly pauses on hover or drag (Opus spec!)
+        if (!dragging && !hovering) {
+          targetCamRef.current.theta += 0.0022;
+        }
+
+        // Silky damped camera inertia
         const cur = currentCamRef.current;
         const tgt = targetCamRef.current;
-        cur.theta += (tgt.theta - cur.theta) * 0.12;
-        cur.phi += (tgt.phi - cur.phi) * 0.12;
-        cur.radius += (tgt.radius - cur.radius) * 0.12;
+        cur.theta += (tgt.theta - cur.theta) * 0.1;
+        cur.phi += (tgt.phi - cur.phi) * 0.1;
+        cur.radius += (tgt.radius - cur.radius) * 0.1;
 
         camera.position.set(
           cur.radius * Math.sin(cur.theta) * Math.cos(cur.phi),
-          cur.radius * Math.sin(cur.phi) + 0.18,
+          cur.radius * Math.sin(cur.phi) + 0.15,
           cur.radius * Math.cos(cur.theta) * Math.cos(cur.phi)
         );
-        camera.lookAt(0, 0.0, 0);
+        camera.lookAt(0, -0.05, 0);
         renderer.render(scene, camera);
       };
       animate();
@@ -902,6 +911,9 @@ export const SparesScene3D = forwardRef<SparesSceneHandle, SparesSceneProps>(
       return () => {
         cancelAnimationFrame(animId);
         window.removeEventListener("resize", onResize);
+        renderer.domElement.removeEventListener("pointerenter", onEnter);
+        renderer.domElement.removeEventListener("pointerleave", onLeave);
+        renderer.domElement.removeEventListener("dblclick", onDblClick);
         renderer.domElement.removeEventListener("pointerdown", onDown);
         renderer.domElement.removeEventListener("pointermove", onMove);
         renderer.domElement.removeEventListener("pointerup", onUp);
