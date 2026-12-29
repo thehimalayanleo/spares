@@ -385,3 +385,262 @@ export const verifyAndOptimizePart = action({
     return res.result;
   },
 });
+
+export interface AiPhotoIdea {
+  title: string;
+  tagline: string;
+  oldItemName: string;
+  matchedCatalogId?: string;
+  widthMm: number;
+  heightMm: number;
+  depthMm: number;
+  weightG: number;
+  mountItemId: "desk-edge" | "monitor-bezel" | "skadis-pegboard" | "bike-handlebar";
+  connectorStyle: ConnectorStyle;
+  replacesProduct: string;
+  moneySavedUsd: number;
+  revivalSteps: string[];
+}
+
+/**
+ * Real multimodal Vision AI action: takes a user photo of items in their house,
+ * identifies objects & dimensions, and generates 3-5 same-day $0-purchase build ideas.
+ * Supports GEMINI_API_KEY (free tier), OPENAI_API_KEY, or OPENROUTER_API_KEY in Convex env.
+ */
+export const analyzeDrawerPhoto = action({
+  args: {
+    imageBase64: v.string(),
+    mimeType: v.string(),
+    userNote: v.optional(v.string()),
+  },
+  handler: async (_ctx, args): Promise<{
+    mode: "gemini" | "openai" | "openrouter" | "needs_key";
+    model?: string;
+    detectedSummary: string;
+    ideas: AiPhotoIdea[];
+  }> => {
+    const env = (
+      globalThis as unknown as {
+        process?: { env?: Record<string, string | undefined> };
+      }
+    ).process?.env;
+
+    const geminiKey = env?.GEMINI_API_KEY || env?.GOOGLE_API_KEY;
+    const openaiKey = env?.OPENAI_API_KEY;
+    const openrouterKey = env?.OPENROUTER_API_KEY;
+
+    const prompt = `You are Spares, an industrial designer helping people turn old/spare items in their house into useful new builds with $0 purchases and a custom 3D-printed connector (.STL).
+Analyze this photo carefully. Identify the real physical items visible${args.userNote ? ` (user note: "${args.userNote}")` : ""}.
+Return ONLY valid JSON with this exact shape:
+{
+  "detectedSummary": "Short 1-sentence list of the items you actually see in the photo",
+  "ideas": [
+    {
+      "title": "Short 3-5 word build name (e.g. Desk E-Ink Weather Display)",
+      "tagline": "1 crisp sentence explaining why it's useful today",
+      "oldItemName": "Exact item name seen in photo",
+      "matchedCatalogId": "Optional: one of kindle-paperwhite | old-iphone | old-ipad-mini | bt-speaker | usbc-hub | magsafe-puck | mason-jar | old-gopro | old-switch | mini-speaker | power-bank | earbuds-case ONLY if clearly present, else omit",
+      "widthMm": 116,
+      "heightMm": 167,
+      "depthMm": 12,
+      "weightG": 180,
+      "mountItemId": "desk-edge | monitor-bezel | skadis-pegboard | bike-handlebar",
+      "connectorStyle": "desk_stand_clamp | monitor_clip | skadis_hook_dock | under_desk_rail | bar_saddle_clamp",
+      "replacesProduct": "Commercial product name ($XX)",
+      "moneySavedUsd": 85,
+      "revivalSteps": ["Step 1...", "Step 2...", "Step 3..."]
+    }
+  ]
+}
+Provide 3 to 5 genuinely practical, creative, eco-friendly ideas based ONLY on what is in the photo. Dimensions must be realistic millimeters (40..210).`;
+
+    const cleanB64 = args.imageBase64.replace(/^data:[^;]+;base64,/, "");
+
+    // 1. Gemini 2.5 Flash (free tier via Google AI Studio)
+    if (geminiKey) {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
+          geminiKey
+        )}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [
+              {
+                parts: [
+                  { text: prompt },
+                  {
+                    inline_data: {
+                      mime_type: args.mimeType || "image/jpeg",
+                      data: cleanB64,
+                    },
+                  },
+                ],
+              },
+            ],
+            generationConfig: {
+              responseMimeType: "application/json",
+              temperature: 0.4,
+            },
+          }),
+        }
+      );
+
+      if (res.ok) {
+        const data = (await res.json()) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        };
+        const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+        const parsed = safeParseAiIdeas(rawText);
+        if (parsed) {
+          return {
+            mode: "gemini",
+            model: "gemini-2.5-flash",
+            ...parsed,
+          };
+        }
+      }
+    }
+
+    // 2. OpenAI gpt-4o-mini Vision
+    if (openaiKey) {
+      const res = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${openaiKey}`,
+        },
+        body: JSON.stringify({
+          model: "gpt-4o-mini",
+          response_format: { type: "json_object" },
+          messages: [
+            {
+              role: "user",
+              content: [
+                { type: "text", text: prompt },
+                {
+                  type: "image_url",
+                  image_url: { url: `data:${args.mimeType || "image/jpeg"};base64,${cleanB64}` },
+                },
+              ],
+            },
+          ],
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          choices?: Array<{ message?: { content?: string } }>;
+        };
+        const parsed = safeParseAiIdeas(data.choices?.[0]?.message?.content ?? "");
+        if (parsed) {
+          return { mode: "openai", model: "gpt-4o-mini", ...parsed };
+        }
+      }
+    }
+
+    // 3. OpenRouter Vision
+    if (openrouterKey) {
+      const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${openrouterKey}`,
+        },
+        body: JSON.stringify({
+          model: "google/gemini-2.0-flash-001",
+          response_format: { type: "json_object" },
+          messages: [
+            {
+              role: "user",
+              content: [
+                { type: "text", text: prompt },
+                {
+                  type: "image_url",
+                  image_url: { url: `data:${args.mimeType || "image/jpeg"};base64,${cleanB64}` },
+                },
+              ],
+            },
+          ],
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          choices?: Array<{ message?: { content?: string } }>;
+        };
+        const parsed = safeParseAiIdeas(data.choices?.[0]?.message?.content ?? "");
+        if (parsed) {
+          return { mode: "openrouter", model: "google/gemini-2.0-flash-001", ...parsed };
+        }
+      }
+    }
+
+    return {
+      mode: "needs_key",
+      detectedSummary:
+        "No Vision AI key configured yet in Convex env. Set GEMINI_API_KEY (free at aistudio.google.com) via `npx convex env set --prod GEMINI_API_KEY <key>` to analyze any photo live.",
+      ideas: [],
+    };
+  },
+});
+
+function safeParseAiIdeas(
+  raw: string
+): { detectedSummary: string; ideas: AiPhotoIdea[] } | null {
+  try {
+    const cleaned = raw.replace(/^```json\s*/i, "").replace(/```\s*$/i, "").trim();
+    const obj = JSON.parse(cleaned) as {
+      detectedSummary?: string;
+      ideas?: Array<Partial<AiPhotoIdea>>;
+    };
+    if (!Array.isArray(obj.ideas) || obj.ideas.length === 0) return null;
+
+    const validMounts = new Set([
+      "desk-edge",
+      "monitor-bezel",
+      "skadis-pegboard",
+      "bike-handlebar",
+    ]);
+    const validStyles = new Set([
+      "desk_stand_clamp",
+      "monitor_clip",
+      "skadis_hook_dock",
+      "under_desk_rail",
+      "bar_saddle_clamp",
+    ]);
+
+    const ideas: AiPhotoIdea[] = obj.ideas.slice(0, 5).map((idea, idx) => ({
+      title: String(idea.title || `Upcycle Build ${idx + 1}`).slice(0, 54),
+      tagline: String(idea.tagline || "Custom 3D-printed connector for your item.").slice(0, 140),
+      oldItemName: String(idea.oldItemName || "Household Item").slice(0, 44),
+      matchedCatalogId: idea.matchedCatalogId,
+      widthMm: clampNum(idea.widthMm, 40, 210, 112),
+      heightMm: clampNum(idea.heightMm, 25, 210, 150),
+      depthMm: clampNum(idea.depthMm, 6, 100, 16),
+      weightG: clampNum(idea.weightG, 30, 1200, 180),
+      mountItemId: (validMounts.has(String(idea.mountItemId))
+        ? idea.mountItemId
+        : "desk-edge") as AiPhotoIdea["mountItemId"],
+      connectorStyle: (validStyles.has(String(idea.connectorStyle))
+        ? idea.connectorStyle
+        : "desk_stand_clamp") as ConnectorStyle,
+      replacesProduct: String(idea.replacesProduct || "Commercial Mount ($49)").slice(0, 48),
+      moneySavedUsd: clampNum(idea.moneySavedUsd, 15, 400, 59),
+      revivalSteps:
+        Array.isArray(idea.revivalSteps) && idea.revivalSteps.length > 0
+          ? idea.revivalSteps.slice(0, 3).map((s) => String(s))
+          : [
+              "Export the custom 1:1 mm .STL connector and print in PLA (0 supports).",
+              "Slide your item into the tailored cradle.",
+              "Mount onto your surface with zero extra purchases.",
+            ],
+    }));
+
+    return {
+      detectedSummary: String(obj.detectedSummary || "Detected household items from your photo."),
+      ideas,
+    };
+  } catch {
+    return null;
+  }
+}

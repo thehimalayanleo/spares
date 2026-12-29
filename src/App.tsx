@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../convex/_generated/api";
+import type { AiPhotoIdea } from "../convex/actions";
 import {
   HOUSEHOLD_CATALOG,
   getItemById,
@@ -20,6 +21,7 @@ import {
   evaluateConnectorPrint,
   generateBuildOptions,
   type PartParams,
+  type UpcycleBuildOption,
 } from "../convex/lib/partEngine";
 import { SparesScene3D, type SparesSceneHandle } from "./components/SparesScene3D";
 import { EinkDashboardPage } from "./components/EinkDashboardPage";
@@ -196,10 +198,11 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
 
   const [inventoryIds, setInventoryIds] = useState<string[]>(ALL_CATALOG_IDS);
   const [customItems, setCustomItems] = useState<HouseholdItem[]>([]);
+  const [aiBuilds, setAiBuilds] = useState<UpcycleBuildOption[]>([]);
 
   const allBuilds = useMemo(
-    () => generateBuildOptions(inventoryIds, customItems),
-    [inventoryIds, customItems]
+    () => [...aiBuilds, ...generateBuildOptions(inventoryIds, customItems)],
+    [aiBuilds, inventoryIds, customItems]
   );
 
   const [selectedBuildId, setSelectedBuildId] = useState<string>("kindle-desk-eink");
@@ -299,6 +302,77 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
     setTimeout(() => setExplode(0), 280);
   };
 
+  const handleSelectAiIdea = (idea: AiPhotoIdea) => {
+    const matched =
+      idea.matchedCatalogId &&
+      HOUSEHOLD_CATALOG.find((x) => x.id === idea.matchedCatalogId);
+
+    let itemId: string;
+    if (matched) {
+      itemId = matched.id;
+    } else {
+      const customItem: HouseholdItem = {
+        id: `ai-item-${Date.now()}`,
+        name: idea.oldItemName,
+        shortName: idea.oldItemName.split(/\s+/).slice(0, 3).join(" ").slice(0, 22),
+        role: "old_item",
+        shape: "custom_box",
+        category: "Photo AI",
+        widthMm: idea.widthMm,
+        heightMm: idea.heightMm,
+        depthMm: idea.depthMm,
+        weightG: idea.weightG,
+        co2SavedKg: Math.round((idea.weightG / 140) * 10) / 10,
+        ewasteGrams: idea.weightG,
+        portLocation: "bottom",
+        colorHex: "#334155",
+        extractionMode: "custom",
+      };
+      itemId = customItem.id;
+      setCustomItems((prev) => [customItem, ...prev]);
+      setInventoryIds((prev) => Array.from(new Set([customItem.id, idea.mountItemId, ...prev])));
+    }
+
+    const newBuild: UpcycleBuildOption = {
+      id: `ai-build-${Date.now()}`,
+      title: idea.title,
+      tagline: idea.tagline,
+      oldItemId: itemId,
+      mountItemId: idea.mountItemId,
+      connectorStyle: idea.connectorStyle,
+      replacesProduct: idea.replacesProduct,
+      moneySavedUsd: idea.moneySavedUsd,
+      extraPurchaseUsd: 0,
+      extraPurchaseNote: "$0 new purchases",
+      co2SavedKg: Math.round((idea.weightG / 140) * 10) / 10,
+      ewasteGrams: idea.weightG,
+      defaultParams: {
+        clearanceMm: 0.35,
+        wallMm: 3.2,
+        surfaceThicknessMm:
+          idea.mountItemId === "skadis-pegboard"
+            ? 5
+            : idea.mountItemId === "monitor-bezel"
+            ? 18
+            : idea.mountItemId === "bike-handlebar"
+            ? 31.8
+            : 28,
+        tiltDeg: 10,
+        cableSlot: true,
+        filamentColor: params.filamentColor || "#FF5A1F",
+      },
+      revivalSteps: idea.revivalSteps,
+      hasEinkDashboard: itemId === "kindle-paperwhite",
+      hasHomeHub: itemId === "old-ipad-mini",
+      hasWebcamGuide: itemId === "old-iphone",
+    };
+
+    setAiBuilds((prev) => [newBuild, ...prev]);
+    setSelectedBuildId(newBuild.id);
+    setParams(newBuild.defaultParams);
+    setExplode(0.55);
+    setTimeout(() => setExplode(0), 280);
+  };
   const handleSelectOldItem = (itemId: string) => {
     const firstJob = allBuilds.find((b) => b.oldItemId === itemId);
     if (firstJob) applyBuild(firstJob.id);
@@ -683,11 +757,13 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
 
       {showScanModal && (
         <ScanDrawerModal
+          hasConvex={hasConvex}
           currentInventoryIds={inventoryIds}
           onApplyInventory={(ids, custom) => {
             setInventoryIds(ids);
             if (custom.length > 0) setCustomItems((prev) => [...custom, ...prev]);
           }}
+          onSelectAiIdea={handleSelectAiIdea}
           onClose={() => setShowScanModal(false)}
         />
       )}
