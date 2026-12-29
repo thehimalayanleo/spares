@@ -693,8 +693,8 @@ export const SparesScene3D = forwardRef<SparesSceneHandle, SparesSceneProps>(
 
     const targetExplodeRef = useRef(explode);
     const currentExplodeRef = useRef(explode);
-    const targetCamRef = useRef({ theta: 0.52, phi: 0.38, radius: 5.25 });
-    const currentCamRef = useRef({ theta: 0.52, phi: 0.38, radius: 5.25 });
+    const targetCamRef = useRef({ theta: 0.52, phi: 0.36, radius: 6.35 });
+    const currentCamRef = useRef({ theta: 0.52, phi: 0.36, radius: 6.35 });
 
     targetExplodeRef.current = explode;
 
@@ -728,7 +728,7 @@ export const SparesScene3D = forwardRef<SparesSceneHandle, SparesSceneProps>(
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       },
       resetCamera() {
-        targetCamRef.current = { theta: 0.52, phi: 0.38, radius: 5.25 };
+        targetCamRef.current = { theta: 0.52, phi: 0.36, radius: 6.35 };
       },
       setCameraPreset(preset: "hero" | "side" | "top") {
         if (preset === "side") {
