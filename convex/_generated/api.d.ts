@@ -12,6 +12,8 @@ import type * as actions from "../actions.js";
 import type * as drawers from "../drawers.js";
 import type * as lib_inventory from "../lib/inventory.js";
 import type * as lib_partEngine from "../lib/partEngine.js";
+import type * as lib_snapbench from "../lib/snapbench.js";
+import type * as remixes from "../remixes.js";
 
 import type {
   ApiFromModules,
@@ -24,6 +26,8 @@ declare const fullApi: ApiFromModules<{
   drawers: typeof drawers;
   "lib/inventory": typeof lib_inventory;
   "lib/partEngine": typeof lib_partEngine;
+  "lib/snapbench": typeof lib_snapbench;
+  remixes: typeof remixes;
 }>;
 
 /**
