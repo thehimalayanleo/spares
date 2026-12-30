@@ -198,7 +198,57 @@ export function inferGhostFromText(text: string): GhostItem {
   let retailReplacedUsd = 59;
   let screenApp: GhostItem["screenApp"] = null;
 
-  if (/jar|bottle|sriracha|mug|cup|can|pringles|thermos|glass|vase/.test(lower)) {
+  if (/keyboard|keycap|mech|numpad|macropad|keeb/.test(lower)) {
+    shape = "keyboard";
+    const isPad = /numpad|macropad/.test(lower);
+    widthMm = isPad ? 115 : 295;
+    heightMm = isPad ? 132 : 112;
+    depthMm = 28;
+    weightG = isPad ? 220 : 620;
+    retailReplacedUsd = 49;
+  } else if (/headphone|headset|airpods max|earmuff|bose|sony xm/.test(lower)) {
+    shape = "headphones";
+    widthMm = 165;
+    heightMm = 195;
+    depthMm = 82;
+    weightG = 260;
+    retailReplacedUsd = 39;
+  } else if (/controller|gamepad|xbox|playstation|dualsense|ps5|ps4|joycon/.test(lower)) {
+    shape = "controller";
+    widthMm = 156;
+    heightMm = 105;
+    depthMm = 58;
+    weightG = 280;
+    retailReplacedUsd = 35;
+  } else if (/mouse|trackpad|trackball/.test(lower)) {
+    shape = "mouse";
+    widthMm = 66;
+    heightMm = 118;
+    depthMm = 38;
+    weightG = 95;
+    retailReplacedUsd = 29;
+  } else if (/laptop|macbook|chromebook|thinkpad/.test(lower)) {
+    shape = "laptop";
+    widthMm = 304;
+    heightMm = 212;
+    depthMm = 16;
+    weightG = 1240;
+    retailReplacedUsd = 59;
+  } else if (/remote|roku|firestick|apple tv/.test(lower)) {
+    shape = "remote";
+    widthMm = 42;
+    heightMm = 155;
+    depthMm = 18;
+    weightG = 75;
+    retailReplacedUsd = 22;
+  } else if (/book|vinyl|record|cookbook|magazine|journal|diary/.test(lower)) {
+    shape = "book";
+    widthMm = 155;
+    heightMm = 228;
+    depthMm = 26;
+    weightG = 420;
+    retailReplacedUsd = 29;
+  } else if (/jar|bottle|sriracha|mug|cup|can|pringles|thermos|glass|vase/.test(lower)) {
     shape = "mason_jar";
     widthMm = 76;
     heightMm = 138;
@@ -261,9 +311,9 @@ export function inferGhostFromText(text: string): GhostItem {
 
   if (dim) {
     const scale = dim[4] === "in" ? 25.4 : dim[4] === "cm" ? 10 : 1;
-    widthMm = Math.round(Math.min(205, Math.max(40, parseFloat(dim[1]) * scale)));
-    heightMm = Math.round(Math.min(210, Math.max(24, parseFloat(dim[2]) * scale)));
-    if (dim[3]) depthMm = Math.round(Math.min(100, Math.max(6, parseFloat(dim[3]) * scale)));
+    widthMm = Math.round(Math.min(340, Math.max(40, parseFloat(dim[1]) * scale)));
+    heightMm = Math.round(Math.min(260, Math.max(24, parseFloat(dim[2]) * scale)));
+    if (dim[3]) depthMm = Math.round(Math.min(110, Math.max(6, parseFloat(dim[3]) * scale)));
   }
 
   return {

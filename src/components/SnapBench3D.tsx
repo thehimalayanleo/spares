@@ -195,6 +195,151 @@ function buildGhostMesh(ghost: GhostItem, showScreenSticker: boolean): THREE.Gro
     puck.rotation.x = Math.PI / 2;
     puck.castShadow = true;
     g.add(puck);
+  } else if (ghost.shape === "keyboard") {
+    // Sleek anodized mechanical keyboard chassis + tactile rows of keycaps
+    const chassis = new THREE.Mesh(
+      new THREE.BoxGeometry(w, h, d * 0.62),
+      new THREE.MeshStandardMaterial({ color: "#2b3038", roughness: 0.35, metalness: 0.45 })
+    );
+    chassis.castShadow = true;
+    chassis.receiveShadow = true;
+    g.add(chassis);
+
+    const rows = 5;
+    const cols = Math.max(4, Math.round(ghost.widthMm / 21));
+    const padX = w * 0.045;
+    const padY = h * 0.08;
+    const cellW = (w - padX * 2) / cols;
+    const cellH = (h - padY * 2) / rows;
+    const keyMat = new THREE.MeshStandardMaterial({ color: "#f0eee8", roughness: 0.5 });
+    const modMat = new THREE.MeshStandardMaterial({ color: "#cbd2d9", roughness: 0.5 });
+    const accentMat = new THREE.MeshStandardMaterial({ color: "#FF5A1F", roughness: 0.42 });
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        // Spacebar on bottom row
+        if (r === rows - 1 && c >= Math.floor(cols * 0.28) && c <= Math.floor(cols * 0.68)) {
+          if (c === Math.floor(cols * 0.28)) {
+            const span = Math.floor(cols * 0.68) - Math.floor(cols * 0.28) + 1;
+            const sb = new THREE.Mesh(
+              new THREE.BoxGeometry(cellW * span - 0.018, cellH * 0.78, d * 0.42),
+              keyMat
+            );
+            sb.position.set(
+              -w / 2 + padX + (c + span / 2) * cellW,
+              h / 2 - padY - (r + 0.5) * cellH,
+              d * 0.42
+            );
+            sb.castShadow = true;
+            g.add(sb);
+          }
+          continue;
+        }
+        const isEsc = r === 0 && c === 0;
+        const isEnter = r === 2 && c === cols - 1;
+        const isMod = c === 0 || c === cols - 1 || r === rows - 1;
+        const k = new THREE.Mesh(
+          new THREE.BoxGeometry(cellW * 0.84, cellH * 0.78, d * 0.42),
+          isEsc || isEnter ? accentMat : isMod ? modMat : keyMat
+        );
+        k.position.set(
+          -w / 2 + padX + (c + 0.5) * cellW,
+          h / 2 - padY - (r + 0.5) * cellH,
+          d * 0.42
+        );
+        k.castShadow = true;
+        g.add(k);
+      }
+    }
+  } else if (ghost.shape === "headphones") {
+    const bandMat = new THREE.MeshStandardMaterial({ color: "#262a30", roughness: 0.45, metalness: 0.25 });
+    const padMat = new THREE.MeshStandardMaterial({ color: "#3d424a", roughness: 0.75 });
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(w * 0.42, 0.075, 16, 36, Math.PI), bandMat);
+    arch.position.y = h * 0.08;
+    arch.castShadow = true;
+    g.add(arch);
+    for (const sx of [-1, 1]) {
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(d * 0.42, d * 0.42, 0.22, 24), bandMat);
+      cup.rotation.z = Math.PI / 2;
+      cup.position.set(sx * w * 0.42, -h * 0.14, 0);
+      cup.castShadow = true;
+      g.add(cup);
+      const pad = new THREE.Mesh(new THREE.TorusGeometry(d * 0.34, 0.055, 12, 24), padMat);
+      pad.rotation.y = Math.PI / 2;
+      pad.position.set(sx * (w * 0.42 - 0.11), -h * 0.14, 0);
+      g.add(pad);
+    }
+  } else if (ghost.shape === "controller") {
+    const shellMat = new THREE.MeshStandardMaterial({ color: "#2a2e35", roughness: 0.4 });
+    const stickMat = new THREE.MeshStandardMaterial({ color: "#111317", roughness: 0.6 });
+    const center = new THREE.Mesh(new THREE.BoxGeometry(w * 0.68, h * 0.56, d * 0.55), shellMat);
+    center.castShadow = true;
+    g.add(center);
+    for (const sx of [-1, 1]) {
+      const grip = new THREE.Mesh(new THREE.CylinderGeometry(d * 0.28, d * 0.22, h * 0.78, 18), shellMat);
+      grip.position.set(sx * w * 0.34, -h * 0.1, 0);
+      grip.rotation.z = sx * 0.28;
+      grip.castShadow = true;
+      g.add(grip);
+      const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.07, 0.12, 16), stickMat);
+      stick.rotation.x = Math.PI / 2;
+      stick.position.set(sx * w * 0.16, -h * 0.04, d * 0.32);
+      g.add(stick);
+    }
+  } else if (ghost.shape === "mouse") {
+    const shell = new THREE.Mesh(
+      new THREE.SphereGeometry(w * 0.52, 24, 18),
+      new THREE.MeshStandardMaterial({ color: "#2c3138", roughness: 0.35 })
+    );
+    shell.scale.set(1, h / w, (d / w) * 0.9);
+    shell.castShadow = true;
+    g.add(shell);
+    const wheel = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.06, 0.06, 0.04, 16),
+      new THREE.MeshStandardMaterial({ color: "#FF5A1F", roughness: 0.4 })
+    );
+    wheel.rotation.z = Math.PI / 2;
+    wheel.position.set(0, h * 0.22, d * 0.36);
+    g.add(wheel);
+  } else if (ghost.shape === "laptop") {
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(w, h, d),
+      new THREE.MeshStandardMaterial({ color: "#b8bec6", roughness: 0.28, metalness: 0.72 })
+    );
+    body.castShadow = true;
+    g.add(body);
+    const seam = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 0.004, 0.015, d + 0.004),
+      new THREE.MeshStandardMaterial({ color: "#22262c", roughness: 0.6 })
+    );
+    g.add(seam);
+  } else if (ghost.shape === "remote") {
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(w, h, d),
+      new THREE.MeshStandardMaterial({ color: "#20242a", roughness: 0.45 })
+    );
+    body.castShadow = true;
+    g.add(body);
+    const pwr = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.045, 0.045, 0.03, 16),
+      new THREE.MeshStandardMaterial({ color: "#ef4444", roughness: 0.4 })
+    );
+    pwr.rotation.x = Math.PI / 2;
+    pwr.position.set(-w * 0.22, h * 0.36, d * 0.52);
+    g.add(pwr);
+  } else if (ghost.shape === "book") {
+    const cover = new THREE.Mesh(
+      new THREE.BoxGeometry(w, h, d),
+      new THREE.MeshStandardMaterial({ color: "#2f5d50", roughness: 0.65 })
+    );
+    cover.castShadow = true;
+    g.add(cover);
+    const pages = new THREE.Mesh(
+      new THREE.BoxGeometry(w * 0.94, h * 0.95, d * 0.8),
+      new THREE.MeshStandardMaterial({ color: "#f3efe4", roughness: 0.9 })
+    );
+    pages.position.x = w * 0.035;
+    g.add(pages);
   } else {
     const body = new THREE.Mesh(
       new THREE.BoxGeometry(w, h, d),
@@ -613,6 +758,11 @@ export const SnapBench3D = forwardRef<SnapBench3DHandle, SnapBench3DProps>(
       ghostMeshRef.current = ghostMesh;
       bricksGroupRef.current = bricksGroup;
       stageRoot.add(asm);
+
+      // Auto-frame camera distance smoothly for wide items like keyboards & laptops
+      const maxSpan = Math.max(ghost.widthMm, ghost.heightMm);
+      const idealRadius = maxSpan > 220 ? 5.6 : maxSpan > 165 ? 4.8 : 4.25;
+      targetCamRef.current.radius = idealRadius;
 
       // Pulsing magnetic anchor ring on the mat when bricks are missing
       const needsCapture = !bricks.includes("hug") && !bricks.includes("collar");

@@ -364,13 +364,17 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
       nextGhost.shape === "cylinder_speaker" ||
       nextGhost.shape === "puck_charger";
 
-    // Auto-snap smart starter bricks if user typed a full idea (e.g. "Sriracha wall holder" or "DS desk stand")
+    // Auto-snap smart starter bricks so ANY typed item immediately gets a fitted bracket!
     const autoBricks: BrickType[] = [];
     if (/wall|skadis|pegboard|hook|hang|planter|kitchen/.test(lower)) {
       autoBricks.push(isRound ? "collar" : "hug", "hook");
+      if (nextGhost.weightG > 350) autoBricks.push("bridge");
     } else if (/desk|clamp|edge|bike|rail|handlebar|monitor|webcam/.test(lower)) {
       autoBricks.push(isRound ? "collar" : "hug", "clamp");
-    } else if (/stand|clock|dock|holder|mount|caddy/.test(lower)) {
+      if (nextGhost.weightG > 350) autoBricks.push("bridge");
+    } else {
+      // Default for any bare item (e.g. "keyboard", "headphones", "Nintendo DS"):
+      // snap a fitted capture cradle + angled display stand right away!
       autoBricks.push(isRound ? "collar" : "hug", "stand");
     }
 
