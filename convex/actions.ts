@@ -15,9 +15,11 @@ import {
 } from "./lib/partEngine";
 import {
   evaluateSnapBenchBuild,
+  inferGhostFromText,
   planDeterministicRedesign,
   type BrickType,
   type GhostItem,
+  type ProceduralPart,
   type RedesignResult,
   type SnapBenchState,
 } from "./lib/snapbench";
@@ -1349,5 +1351,235 @@ Return ONLY JSON:
 
     // Zero-key verified deterministic fallback (always works at $0 with zero setup!)
     return planDeterministicRedesign(current, instruction);
+  },
+});
+
+/**
+ * Universal Any-Object 3D Ghost & Bracket Synthesizer:
+ * Accepts literally ANY household item or free-text build idea.
+ * When a cloud LLM key is set (Gemini / Cloudflare Workers AI / OpenAI / OpenRouter),
+ * generates real-world mm dimensions + procedural 3D primitives (`customParts`) + optimal bricks.
+ * Otherwise falls back cleanly to our universal local synthesizer + CAD phantom envelope.
+ */
+export const synthesizeAnyObject = action({
+  args: {
+    query: v.string(),
+  },
+  handler: async (_ctx, args): Promise<{
+    mode: "gemini" | "cloudflare" | "openai" | "openrouter" | "local";
+    ghost: GhostItem;
+    bricks: BrickType[];
+  }> => {
+    const raw = args.query.trim() || "Household Object";
+    const lower = raw.toLowerCase();
+    const fallbackGhost = inferGhostFromText(raw);
+    const isRound =
+      fallbackGhost.shape === "mason_jar" ||
+      fallbackGhost.shape === "cylinder_speaker" ||
+      fallbackGhost.shape === "puck_charger";
+
+    const fallbackBricks: BrickType[] = [];
+    if (/wall|skadis|pegboard|hook|hang|planter|kitchen|bath|shower|door/.test(lower)) {
+      fallbackBricks.push(isRound ? "collar" : "hug", "hook");
+      if (fallbackGhost.weightG > 350) fallbackBricks.push("bridge");
+    } else if (/desk|clamp|edge|bike|rail|handlebar|monitor|webcam|clip/.test(lower)) {
+      fallbackBricks.push(isRound ? "collar" : "hug", "clamp");
+      if (fallbackGhost.weightG > 350) fallbackBricks.push("bridge");
+    } else {
+      fallbackBricks.push(isRound ? "collar" : "hug", "stand");
+    }
+
+    const env = (
+      globalThis as unknown as {
+        process?: { env?: Record<string, string | undefined> };
+      }
+    ).process?.env;
+
+    const geminiKey = env?.GEMINI_API_KEY || env?.GOOGLE_API_KEY;
+    const cfToken = env?.CLOUDFLARE_AI_TOKEN;
+    const cfAccount = env?.CLOUDFLARE_ACCOUNT_ID;
+    const openaiKey = env?.OPENAI_API_KEY;
+    const openrouterKey = env?.OPENROUTER_API_KEY;
+
+    const prompt = `You are Spares SnapBench, a 3D CAD object & mount synthesizer.
+User typed: "${raw}"
+Generate a recognizable 3D procedural model (3 to 8 simple primitives in millimeters centered around 0,0,0) and real physical dimensions for this item, plus the best 3D-printable connector bricks.
+Available bricks: "hug" (U-cradle for flat/boxy items), "collar" (ring + cup for round/tall items), "stand" (desk stand), "clamp" (desk/rail clamp), "hook" (wall/Skadis hook), "bridge" (heavy reinforcement spine).
+Return ONLY valid JSON:
+{
+  "name": "Clean concise item name",
+  "widthMm": 120,
+  "heightMm": 140,
+  "depthMm": 45,
+  "weightG": 240,
+  "retailReplacedUsd": 45,
+  "ideaTagline": "Short 6-10 word build idea",
+  "bricks": ["hug", "stand"],
+  "customParts": [
+    { "kind": "box", "w": 120, "h": 140, "d": 45, "x": 0, "y": 0, "z": 0, "color": "#2b3038" }
+  ]
+}
+Keep dimensions realistic (35..340mm) and colors clean hex strings.`;
+
+    const tryParse = (
+      text: string,
+      mode: "gemini" | "cloudflare" | "openai" | "openrouter"
+    ): { mode: typeof mode; ghost: GhostItem; bricks: BrickType[] } | null => {
+      try {
+        const cleaned = text.replace(/^```json\s*/i, "").replace(/```\s*$/i, "").trim();
+        const obj = JSON.parse(cleaned) as {
+          name?: string;
+          widthMm?: number;
+          heightMm?: number;
+          depthMm?: number;
+          weightG?: number;
+          retailReplacedUsd?: number;
+          ideaTagline?: string;
+          bricks?: string[];
+          customParts?: Array<Partial<ProceduralPart>>;
+        };
+        const widthMm = clampNum(obj.widthMm, 35, 340, fallbackGhost.widthMm);
+        const heightMm = clampNum(obj.heightMm, 24, 280, fallbackGhost.heightMm);
+        const depthMm = clampNum(obj.depthMm, 6, 120, fallbackGhost.depthMm);
+        const weightG = clampNum(obj.weightG, 25, 2000, fallbackGhost.weightG);
+        const validKinds = new Set(["box", "cylinder", "sphere", "torus"]);
+        const customParts: ProceduralPart[] = Array.isArray(obj.customParts)
+          ? obj.customParts
+              .filter((p) => p && validKinds.has(String(p.kind)))
+              .slice(0, 10)
+              .map((p) => ({
+                kind: p.kind as ProceduralPart["kind"],
+                w: clampNum(p.w, 4, 340, widthMm),
+                h: clampNum(p.h, 4, 280, heightMm),
+                d: clampNum(p.d, 4, 140, depthMm),
+                x: clampNum(p.x, -180, 180, 0),
+                y: clampNum(p.y, -150, 150, 0),
+                z: clampNum(p.z, -100, 100, 0),
+                rx: typeof p.rx === "number" ? p.rx : 0,
+                ry: typeof p.ry === "number" ? p.ry : 0,
+                rz: typeof p.rz === "number" ? p.rz : 0,
+                color:
+                  typeof p.color === "string" && /^#[0-9a-f]{6}$/i.test(p.color)
+                    ? p.color
+                    : "#2b3038",
+              }))
+          : [];
+
+        const bricks = (Array.isArray(obj.bricks) ? obj.bricks : fallbackBricks).filter(
+          (b): b is BrickType => VALID_BRICKS.has(b as BrickType)
+        );
+        const ghost: GhostItem = {
+          ...fallbackGhost,
+          name: String(obj.name || fallbackGhost.name).slice(0, 48),
+          widthMm,
+          heightMm,
+          depthMm,
+          weightG,
+          retailReplacedUsd: clampNum(obj.retailReplacedUsd, 15, 350, fallbackGhost.retailReplacedUsd),
+          customParts: customParts.length > 0 ? customParts : undefined,
+          ideaTagline: obj.ideaTagline ? String(obj.ideaTagline).slice(0, 80) : undefined,
+        };
+        const check = evaluateSnapBenchBuild(ghost, bricks, false, 3.2);
+        const finalBricks =
+          check.passed || !check.fixBrick
+            ? bricks.length > 0
+              ? bricks
+              : fallbackBricks
+            : Array.from(new Set([...bricks, check.fixBrick]));
+
+        return { mode, ghost, bricks: finalBricks };
+      } catch {
+        return null;
+      }
+    };
+
+    try {
+      if (geminiKey) {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
+            geminiKey
+          )}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig: { responseMimeType: "application/json", temperature: 0.3 },
+            }),
+          }
+        );
+        if (res.ok) {
+          const data = (await res.json()) as {
+            candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+          };
+          const parsed = tryParse(data.candidates?.[0]?.content?.parts?.[0]?.text ?? "", "gemini");
+          if (parsed) return parsed;
+        }
+      } else if (cfToken && cfAccount) {
+        const res = await fetch(
+          `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(
+            cfAccount
+          )}/ai/v1/chat/completions`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${cfToken}`,
+            },
+            body: JSON.stringify({
+              model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+              response_format: { type: "json_object" },
+              temperature: 0.3,
+              messages: [{ role: "user", content: prompt }],
+            }),
+          }
+        );
+        if (res.ok) {
+          const data = (await res.json()) as {
+            choices?: Array<{ message?: { content?: string } }>;
+          };
+          const parsed = tryParse(data.choices?.[0]?.message?.content ?? "", "cloudflare");
+          if (parsed) return parsed;
+        }
+      } else if (openaiKey || openrouterKey) {
+        const isOpenAi = !!openaiKey;
+        const res = await fetch(
+          isOpenAi
+            ? "https://api.openai.com/v1/chat/completions"
+            : "https://openrouter.ai/api/v1/chat/completions",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${isOpenAi ? openaiKey : openrouterKey}`,
+            },
+            body: JSON.stringify({
+              model: isOpenAi ? "gpt-4o-mini" : "google/gemini-2.0-flash-001",
+              response_format: { type: "json_object" },
+              temperature: 0.3,
+              messages: [{ role: "user", content: prompt }],
+            }),
+          }
+        );
+        if (res.ok) {
+          const data = (await res.json()) as {
+            choices?: Array<{ message?: { content?: string } }>;
+          };
+          const parsed = tryParse(
+            data.choices?.[0]?.message?.content ?? "",
+            isOpenAi ? "openai" : "openrouter"
+          );
+          if (parsed) return parsed;
+        }
+      }
+    } catch {
+      // Fall through cleanly to local universal synthesizer
+    }
+
+    return {
+      mode: "local",
+      ghost: fallbackGhost,
+      bricks: fallbackBricks,
+    };
   },
 });

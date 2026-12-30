@@ -229,6 +229,8 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
     showingBefore: boolean;
   } | null>(null);
   const redesignAction = useAction(api.actions.redesignSnapBench);
+  const synthesizeAction = useAction(api.actions.synthesizeAnyObject);
+  const [showDimEditor, setShowDimEditor] = useState(false);
 
   // Rescue Ledger (persisted locally during session)
   const [ledgerScore, setLedgerScore] = useState(0);
@@ -384,6 +386,18 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
       setTimeout(() => playClack(), 110);
     }
     setDropText("");
+
+    if (hasConvex) {
+      void synthesizeAction({ query: raw })
+        .then((res) => {
+          if (res.mode !== "local") {
+            setGhost(res.ghost);
+            setBricks(res.bricks);
+            playClack();
+          }
+        })
+        .catch(() => {});
+    }
   };
   const handleDownloadStl = () => {
     sceneRef.current?.exportStl(`spares-${ghost.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.stl`);
@@ -587,9 +601,14 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
       <div className="absolute top-[72px] left-1/2 -translate-x-1/2 z-10 flex flex-col items-center gap-1.5 px-4 max-w-[95vw]">
         <div className="inline-flex flex-wrap items-center justify-center gap-2 px-3.5 py-1 rounded-full bg-[#FAFAF7]/90 backdrop-blur-xs border border-[#E4E2DD] text-[12px] text-[#444444] shadow-2xs">
           <span className="font-semibold text-[#111111]">{ghost.name}</span>
-          <span className="font-mono text-[11px] text-[#6B6B6B]">
+          <button
+            type="button"
+            onClick={() => setShowDimEditor((s) => !s)}
+            title="Click to tune exact W × H × D millimeters for any object"
+            className="font-mono text-[11px] text-[#6B6B6B] hover:text-[#FF5A1F] underline decoration-dotted underline-offset-2 cursor-pointer"
+          >
             {ghost.widthMm}×{ghost.heightMm}×{ghost.depthMm}mm · {wallMm}mm wall
-          </span>
+          </button>
           <span className="text-[#C8C5BE]">·</span>
           {isDailyMode ? (
             <span className="text-[#B45309] font-semibold">{DAILY_RESCUE.goalText}</span>
@@ -622,6 +641,41 @@ export default function App({ hasConvex }: { hasConvex: boolean }) {
             ))}
           </div>
         </div>
+
+        {showDimEditor && (
+          <div className="inline-flex flex-wrap items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#E4E2DD] text-[11px] shadow-md">
+            <span className="font-semibold text-[#6B6B6B]">Exact mm:</span>
+            {(
+              [
+                ["W", "widthMm", 35, 340],
+                ["H", "heightMm", 24, 280],
+                ["D", "depthMm", 6, 120],
+              ] as const
+            ).map(([label, key, min, max]) => (
+              <label key={key} className="inline-flex items-center gap-1 font-mono">
+                <span className="text-[#6B6B6B]">{label}</span>
+                <input
+                  type="number"
+                  min={min}
+                  max={max}
+                  value={ghost[key]}
+                  onChange={(e) => {
+                    const val = Math.max(min, Math.min(max, Number(e.target.value) || min));
+                    setGhost((g) => ({ ...g, [key]: val }));
+                    setTestPhase("idle");
+                  }}
+                  className="w-14 px-1.5 py-0.5 rounded bg-[#F1F0EC] border border-[#E4E2DD] text-[#111111] text-center focus:outline-none focus:border-[#FF5A1F]"
+                />
+              </label>
+            ))}
+            <button
+              onClick={() => setShowDimEditor(false)}
+              className="px-2 py-0.5 rounded-full bg-[#111111] text-white font-semibold cursor-pointer"
+            >
+              Done
+            </button>
+          </div>
+        )}
 
         {redesignBanner && (
           <div className="inline-flex flex-wrap items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#111111] text-[#FAFAF7] text-[11px] shadow-md">

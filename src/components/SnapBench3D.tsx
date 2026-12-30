@@ -150,6 +150,34 @@ function buildGhostMesh(ghost: GhostItem, showScreenSticker: boolean): THREE.Gro
   const h = ghost.heightMm * MM;
   const d = ghost.depthMm * MM;
 
+  // 0. Universal AI-synthesized 3D primitive assembly (works for literally ANY object!)
+  if (ghost.customParts && ghost.customParts.length > 0) {
+    for (const p of ghost.customParts) {
+      let geo: THREE.BufferGeometry;
+      if (p.kind === "cylinder") {
+        geo = new THREE.CylinderGeometry((p.w * MM) / 2, (p.d * MM) / 2, p.h * MM, 28);
+      } else if (p.kind === "sphere") {
+        geo = new THREE.SphereGeometry((p.w * MM) / 2, 24, 18);
+      } else if (p.kind === "torus") {
+        geo = new THREE.TorusGeometry((p.w * MM) / 2, Math.max(0.03, (p.d * MM) / 4), 14, 32);
+      } else {
+        geo = new THREE.BoxGeometry(p.w * MM, p.h * MM, p.d * MM);
+      }
+      const mesh = new THREE.Mesh(
+        geo,
+        new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.45, metalness: 0.15 })
+      );
+      mesh.position.set(p.x * MM, p.y * MM, p.z * MM);
+      if (p.rx) mesh.rotation.x = p.rx;
+      if (p.ry) mesh.rotation.y = p.ry;
+      if (p.rz) mesh.rotation.z = p.rz;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      g.add(mesh);
+    }
+    return g;
+  }
+
   if (ghost.shape === "mason_jar") {
     const r = w / 2;
     const body = new THREE.Mesh(
@@ -340,6 +368,54 @@ function buildGhostMesh(ghost: GhostItem, showScreenSticker: boolean): THREE.Gro
     );
     pages.position.x = w * 0.035;
     g.add(pages);
+  } else if (ghost.shape === "custom_box") {
+    // Sleek frosted CAD phantom envelope with crisp wireframe + printed item label
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(w, h, d),
+      new THREE.MeshPhysicalMaterial({
+        color: "#e2e6ec",
+        roughness: 0.25,
+        metalness: 0.05,
+        transparent: true,
+        opacity: 0.78,
+      })
+    );
+    body.castShadow = true;
+    body.receiveShadow = true;
+    g.add(body);
+
+    const edges = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(w + 0.004, h + 0.004, d + 0.004)),
+      new THREE.LineBasicMaterial({ color: "#475569" })
+    );
+    g.add(edges);
+
+    const c = document.createElement("canvas");
+    c.width = 420;
+    c.height = 240;
+    const ctx = c.getContext("2d")!;
+    ctx.fillStyle = "#f4f6f8";
+    ctx.fillRect(0, 0, 420, 240);
+    ctx.strokeStyle = "#cbd5e1";
+    ctx.lineWidth = 6;
+    ctx.strokeRect(12, 12, 396, 216);
+    ctx.fillStyle = "#FF5A1F";
+    ctx.font = "bold 18px monospace";
+    ctx.fillText("CUSTOM OBJECT PHANTOM", 32, 54);
+    ctx.fillStyle = "#111827";
+    ctx.font = "bold 34px -apple-system, sans-serif";
+    ctx.fillText(ghost.name.slice(0, 20), 32, 126);
+    ctx.fillStyle = "#475569";
+    ctx.font = "bold 24px monospace";
+    ctx.fillText(`${ghost.widthMm} × ${ghost.heightMm} × ${ghost.depthMm} mm`, 32, 182);
+    const labelTex = new THREE.CanvasTexture(c);
+    labelTex.colorSpace = THREE.SRGBColorSpace;
+    const plate = new THREE.Mesh(
+      new THREE.PlaneGeometry(w * 0.86, Math.min(h * 0.7, w * 0.5)),
+      new THREE.MeshBasicMaterial({ map: labelTex })
+    );
+    plate.position.set(0, 0, d / 2 + 0.005);
+    g.add(plate);
   } else {
     const body = new THREE.Mesh(
       new THREE.BoxGeometry(w, h, d),

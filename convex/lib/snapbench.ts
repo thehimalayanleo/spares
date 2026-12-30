@@ -2,6 +2,20 @@ import type { ItemShape } from "./inventory";
 
 export type BrickType = "hug" | "stand" | "clamp" | "collar" | "hook" | "bridge";
 
+export interface ProceduralPart {
+  kind: "box" | "cylinder" | "sphere" | "torus";
+  w: number;
+  h: number;
+  d: number;
+  x: number;
+  y: number;
+  z: number;
+  rx?: number;
+  ry?: number;
+  rz?: number;
+  color: string;
+}
+
 export interface GhostItem {
   id: string;
   name: string;
@@ -12,6 +26,8 @@ export interface GhostItem {
   weightG: number;
   retailReplacedUsd: number;
   screenApp?: "eink" | "hub" | "webcam" | null;
+  customParts?: ProceduralPart[];
+  ideaTagline?: string;
 }
 
 export interface BrickMeta {
@@ -248,7 +264,49 @@ export function inferGhostFromText(text: string): GhostItem {
     depthMm = 26;
     weightG = 420;
     retailReplacedUsd = 29;
-  } else if (/jar|bottle|sriracha|mug|cup|can|pringles|thermos|glass|vase/.test(lower)) {
+  } else if (/hair ?dryer|blow ?dryer|dyson|drill|glue ?gun/.test(lower)) {
+    shape = "custom_box";
+    widthMm = 110;
+    heightMm = 215;
+    depthMm = 82;
+    weightG = 520;
+    retailReplacedUsd = 42;
+  } else if (/toothbrush|razor|shaver|pen|pencil|marker|stylus|brush|comb|screwdriver|flashlight|torch/.test(lower)) {
+    shape = "mason_jar";
+    widthMm = 38;
+    heightMm = 175;
+    depthMm = 38;
+    weightG = 110;
+    retailReplacedUsd = 24;
+  } else if (/watch|smartwatch|apple watch|garmin|fitbit|ring|airpods|earbuds/.test(lower)) {
+    shape = "puck_charger";
+    widthMm = 54;
+    heightMm = 54;
+    depthMm = 18;
+    weightG = 65;
+    retailReplacedUsd = 39;
+  } else if (/glasses|sunglasses|eyewear|goggles|vr|quest/.test(lower)) {
+    shape = "custom_box";
+    widthMm = 152;
+    heightMm = 56;
+    depthMm = 68;
+    weightG = 85;
+    retailReplacedUsd = 28;
+  } else if (/umbrella|bat|racket|tripod|broom|mop|guitar|ukulele/.test(lower)) {
+    shape = "mason_jar";
+    widthMm = 62;
+    heightMm = 220;
+    depthMm = 62;
+    weightG = 380;
+    retailReplacedUsd = 35;
+  } else if (/wallet|card|passport|keys|keychain|airtag|badge/.test(lower)) {
+    shape = "custom_box";
+    widthMm = 108;
+    heightMm = 82;
+    depthMm = 18;
+    weightG = 95;
+    retailReplacedUsd = 29;
+  } else if (/jar|bottle|sriracha|mug|cup|can|pringles|thermos|tumbler|stanley|hydroflask|glass|vase|spray|soap|shampoo|lotion|spice|plant|pot/.test(lower)) {
     shape = "mason_jar";
     widthMm = 76;
     heightMm = 138;
